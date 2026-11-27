@@ -3,11 +3,12 @@
     <div class="max-w-md w-full space-y-8">
       <div>
         <h2 class="mt-6 text-center text-3xl font-extrabold text-gray-900 dark:text-white">
-          Trinity
+          {{ BRAND.name }}
         </h2>
         <p class="mt-2 text-center text-sm text-gray-600 dark:text-gray-400">
           Sign in to manage your agents
         </p>
+        <p class="mt-1 text-center"><PoweredByTrinity /></p>
       </div>
 
       <!-- Loading State (detecting mode or authenticating) -->
@@ -312,6 +313,8 @@ import { landingAfterSignIn } from '../utils/workspaceOnly'
 import { HELP_CLASS } from '../components/base/fieldClasses'
 import QrCode from '../components/QrCode.vue'
 import BaseButton from '../components/base/BaseButton.vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
+import PoweredByTrinity from '@/brand/PoweredByTrinity.vue'
 
 const router = useRouter()
 const route = useRoute()

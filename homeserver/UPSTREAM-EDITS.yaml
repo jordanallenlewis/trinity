@@ -46,6 +46,9 @@ owned:
   - docs/assets/determinity-*
   - .github/workflows/hq-*.yml
   - .github/workflows/determinity-*.yml
+  - src/frontend/src/brand/*
+  - src/frontend/public/brand/*
+  - src/frontend/tests/unit/determinityBrand.spec.js
 
 held:
   - .github/workflows/*
@@ -62,14 +65,14 @@ edits:
     kind: fork
     marker: "This product is a modified version of Trinity."
     removes: 0
-    adds: 8
-    reason: Lines added at the end that name the fork and point to this list. Upstream's notice is kept as written.
+    adds: 10
+    reason: Lines added at the end that name the fork, point to this list and note the Powered by Trinity credit. Upstream's notice is kept as written.
 
   - path: .github/pull_request_template.md
     kind: fork
     marker: "## Determinity: guide and README"
     removes: 0
-    adds: 7
+    adds: 8
     reason: A short fork section at the end of the template.
 
   - path: src/frontend/src/components/FleetGrid.vue
@@ -87,3 +90,73 @@ edits:
     removes: 0
     adds: 106
     reason: The end-to-end test that comes with the grid pan fix (FleetGrid.vue above). It goes when the fix does.
+
+  - path: src/frontend/index.html
+    kind: fork
+    marker: "determinity:brand"
+    removes: 4
+    adds: 5
+    reason: Page title and icons show Determinity; the icons live in public/brand/.
+
+  - path: src/frontend/public/mobile-manifest.json
+    kind: fork
+    marker: "/brand/determinity-icon-192.png"
+    removes: 8
+    adds: 8
+    reason: Installed-app name and icons show Determinity.
+
+  - path: src/frontend/src/components/NavBar.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 3
+    adds: 6
+    reason: Nav bar name and mark from the brand config, plus the Powered by Trinity credit.
+
+  - path: src/frontend/src/views/Login.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 4
+    reason: Sign-in heading from the brand config, plus the Powered by Trinity credit.
+
+  - path: src/frontend/src/views/PublicChat.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 3
+    adds: 4
+    reason: Public chat header name and mark from the brand config.
+
+  - path: src/frontend/src/views/SetupPassword.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 5
+    adds: 5
+    reason: First-run setup page name and mark from the brand config.
+
+  - path: src/frontend/src/components/portal/portalBrand.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 4
+    reason: The Workspace name comes from the brand config.
+
+  - path: src/frontend/src/components/portal/PortalBrand.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 2
+    adds: 3
+    reason: The Workspace corner shows the Determinity mark.
+
+  - path: src/frontend/src/router/index.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: Browser tab titles start with the brand name.
+
+  - path: src/frontend/tests/unit/workspaceBranding.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 7
+    adds: 10
+    reason: Upstream's Workspace branding test, with the name and mark checks pointed at the brand config; the light/dark mark rules it checks are unchanged.

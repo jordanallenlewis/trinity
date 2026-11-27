@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { setBaseTitle } from '@/utils/tabTitle'
+import { BRAND } from '@/brand/brand'
 import axios from 'axios'
 import { useAuthStore } from '../stores/auth'
 import { isWorkspaceOnlyRole, landingAfterSignIn, operatorRouteRedirect } from '../utils/workspaceOnly'
@@ -515,7 +516,7 @@ router.beforeEach(async (to, from) => {
 // including the final destination of a redirect — so SPA nav updates the tab
 // title with no reload. Routes without a title (redirects, catch-all) fall back
 // to the branded default that index.html ships as the pre-hydration title.
-const BASE_TITLE = 'Trinity'
+const BASE_TITLE = BRAND.name // determinity:brand
 router.afterEach((to) => {
   const raw = to.meta?.title
   const label = typeof raw === 'function' ? raw(to) : raw

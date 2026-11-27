@@ -11,3 +11,5 @@ workflows and the docs/assets/determinity-* images) and its changes to the
 upstream files listed in homeserver/UPSTREAM-EDITS.yaml. They are licensed
 under the Apache License, Version 2.0. Trinity itself is developed by
 Ability AI (https://www.ability.ai/) and is credited above.
+The web UI shows the Determinity name and mark, with a "Powered by Trinity"
+credit that links to the upstream project.

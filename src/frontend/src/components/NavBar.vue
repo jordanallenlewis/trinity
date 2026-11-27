@@ -13,10 +13,11 @@
              middle of the bar (Connected landing on top of Enterprise PRO). -->
         <div class="flex min-w-0 flex-1">
           <router-link to="/" class="flex-shrink-0 flex items-center hover:opacity-80 transition-opacity">
-            <img src="../assets/trinity-logo.svg" alt="Trinity Logo" class="h-8 w-8 mr-2 dark:hidden" />
-            <img src="../assets/trinity-logo-white.svg" alt="Trinity Logo" class="h-8 w-8 mr-2 hidden dark:block" />
-            <h1 class="text-xl font-bold text-gray-900 dark:text-white">Trinity</h1>
+            <img :src="BRAND.mark.light" :alt="BRAND.mark.alt" class="h-8 w-8 mr-2 dark:hidden" />
+            <img :src="BRAND.mark.dark" :alt="BRAND.mark.alt" class="h-8 w-8 mr-2 hidden dark:block" />
+            <h1 class="text-xl font-bold text-gray-900 dark:text-white">{{ BRAND.name }}</h1>
           </router-link>
+          <PoweredByTrinity class="hidden lg:inline-flex flex-shrink-0 self-center mr-4" />
           <!-- #1925 — priority+ nav, replacing the #1789 hidden-scrollbar
                scroller. That row kept every link *reachable* but gave no signal
                that more navigation existed: the scrollbar was suppressed inside
@@ -399,6 +400,8 @@
 
 <script setup>
 import BaseModal from './base/BaseModal.vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
+import PoweredByTrinity from '@/brand/PoweredByTrinity.vue'
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'

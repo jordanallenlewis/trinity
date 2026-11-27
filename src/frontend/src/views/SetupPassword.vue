@@ -12,15 +12,15 @@
         <div class="constellation" aria-hidden="true">
           <div class="halo"></div>
           <div class="core">
-            <TrinityMark />
+            <img :src="BRAND.mark.dark" alt="" width="42" height="42" />
           </div>
           <div class="orbit o1"><span class="node indigo n-top"></span></div>
           <div class="orbit o2"><span class="node purple n-top"></span><span class="node green n-bottom"></span></div>
           <div class="orbit o3"><span class="node green n-left"></span><span class="node indigo n-right"></span></div>
         </div>
 
-        <div class="eyebrow">Trinity · First-time setup</div>
-        <h1>Welcome to <span class="grad">Trinity</span></h1>
+        <div class="eyebrow">{{ BRAND.name }} · First-time setup</div>
+        <h1>Welcome to <span class="grad">{{ BRAND.name }}</span></h1>
         <p class="lede">The operating system for the AI-native company — open source, self-hosted, that you own. Let's create your admin account.</p>
         <div class="props">
           <span><i></i> Governed</span>
@@ -33,7 +33,7 @@
       <section class="formwrap">
         <div class="card">
           <h2>Create your admin account</h2>
-          <p class="sub">This sets up the owner of this Trinity instance.</p>
+          <p class="sub">This sets up the owner of this {{ BRAND.name }} instance.</p>
 
           <form @submit.prevent="handleSubmit" novalidate>
             <!-- EC2 instance ID (#3004): an AWS install's first admin proves
@@ -188,7 +188,7 @@ import { useRouter } from 'vue-router'
 import axios from 'axios'
 import { clearSetupCache, getSetupClaimRequired } from '../router'
 import { useAuthStore } from '../stores/auth'
-import TrinityMark from '../components/TrinityMark.vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
 
 const router = useRouter()
 const authStore = useAuthStore()

@@ -19,6 +19,8 @@ import { readFileSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { stripComments } from './helpers/stripComments'
 import { WORKSPACE_BRAND_NAME } from '@/components/portal/portalBrand'
+// determinity:brand: the fork's name and mark come from its brand config.
+import { BRAND as FORK_BRAND } from '@/brand/brand'
 // The route lives in `portalUtils`, which owns it for the stage guard and the
 // sign-out target; the mark is a third consumer, not a second definition.
 import { WORKSPACE_ROOT } from '@/components/portal/portalUtils'
@@ -38,7 +40,8 @@ const GENERIC_ICON_PATH = 'M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012
 
 describe('ent#556 the name is a value, not a string in two templates', () => {
   it('names the product', () => {
-    expect(WORKSPACE_BRAND_NAME).toBe('Trinity Workspace')
+    expect(WORKSPACE_BRAND_NAME).toBe(FORK_BRAND.workspaceName)
+    expect(WORKSPACE_BRAND_NAME).toBe('Determinity Workspace')
   })
 
   it('points the mark at the Workspace root and nowhere else', () => {
@@ -79,17 +82,17 @@ describe('ent#556 both surfaces carry the same mark, from one component', () => 
 
 describe('ent#556 dark mode is correct', () => {
   it('uses both marks with the light/dark swap', () => {
-    expect(BRAND).toContain('trinity-logo.svg')
-    expect(BRAND).toContain('trinity-logo-white.svg')
+    expect(BRAND).toContain('BRAND.mark.light')
+    expect(BRAND).toContain('BRAND.mark.dark')
   })
 
   it('follows NavBar rather than inventing a second pattern', () => {
     // The standard mark hides in dark; the white mark shows only in dark. A
     // dark logo on a dark ground is the one failure this must not have.
-    expect(BRAND).toMatch(/trinity-logo\.svg[\s\S]{0,240}?dark:hidden/)
-    expect(BRAND).toMatch(/trinity-logo-white\.svg[\s\S]{0,240}?hidden dark:block/)
-    expect(NAVBAR).toMatch(/trinity-logo\.svg[\s\S]{0,240}?dark:hidden/)
-    expect(NAVBAR).toMatch(/trinity-logo-white\.svg[\s\S]{0,240}?hidden dark:block/)
+    expect(BRAND).toMatch(/BRAND\.mark\.light[\s\S]{0,240}?dark:hidden/)
+    expect(BRAND).toMatch(/BRAND\.mark\.dark[\s\S]{0,240}?hidden dark:block/)
+    expect(NAVBAR).toMatch(/BRAND\.mark\.light[\s\S]{0,240}?dark:hidden/)
+    expect(NAVBAR).toMatch(/BRAND\.mark\.dark[\s\S]{0,240}?hidden dark:block/)
   })
 })
 
