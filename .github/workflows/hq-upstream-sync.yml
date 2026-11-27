@@ -94,9 +94,12 @@ jobs:
         id: gate
         if: steps.merge.outputs.conflict == 'false'
         continue-on-error: true
+        env:
+          TAG: ${{ steps.rel.outputs.tag }}
         run: |
           cd src/frontend && npm ci && npm run build
           cd ../.. && python3 -m compileall -q src/backend src/scheduler
+          python3 homeserver/ci/check-upstream-edits.py --base "refs/tags/upstream-$TAG"
 
       - name: Push to hq and build images
         if: steps.merge.outputs.conflict == 'false' && steps.gate.outcome == 'success' && env.DRY != 'true'

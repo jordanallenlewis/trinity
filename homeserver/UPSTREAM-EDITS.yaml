@@ -1,0 +1,41 @@
+# Every upstream file this fork changes, and why.
+#
+# homeserver/ci/check-upstream-edits.py compares `hq` with the upstream
+# release it is built on. It fails when an upstream file differs and is not
+# listed here, or when a listed file no longer carries its marker (for
+# example, a sync resolved a conflict by taking upstream's side). A listed
+# file that matches upstream again is reported as stale, so the entry can be
+# removed. That happens when an upstream release ships the same change.
+#
+# Paths under `owned` are this fork's own files. Upstream has no such files,
+# so they never conflict and are not checked here.
+#
+# Keep the shape simple: `owned` is a list of globs, and each `edits` item has
+# `path`, `marker` (a string that must appear in the file) and `reason`.
+
+owned:
+  - homeserver/*
+  - docs/assets/determinity-*
+  - .github/workflows/hq-*.yml
+  - .github/workflows/determinity-*.yml
+
+edits:
+  - path: README.md
+    marker: "<!-- determinity:differences:end -->"
+    reason: The Determinity section at the top. Upstream's README follows it unchanged.
+
+  - path: NOTICE
+    marker: "This product is a modified version of Trinity."
+    reason: Lines added at the end that name the fork and point to this list. Upstream's notice is kept as written.
+
+  - path: .github/pull_request_template.md
+    marker: "## Determinity: guide and README"
+    reason: A short fork section at the end of the template.
+
+  - path: src/frontend/src/components/FleetGrid.vue
+    marker: "onCanvasDragStart"
+    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it.
+
+  - path: src/frontend/e2e/grid-pan-native-drag.spec.js
+    marker: "Grid canvas pan must never turn into a browser drag."
+    reason: The end-to-end test that comes with the grid pan fix. It goes when the fix does.

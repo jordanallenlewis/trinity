@@ -3,10 +3,10 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/determinity-hero-dark.webp">
-    <img src="docs/assets/determinity-hero-light.webp" alt="Determinity: the deterministic layer for Trinity, a fork of Trinity by Ability.ai" width="100%" />
+    <img src="docs/assets/determinity-hero-light.webp" alt="Determinity: the deterministic layer for Trinity, a fork of Trinity by Ability AI" width="100%" />
   </picture>
 </p>
-<p align="center"><strong>A hardened home-server layer for Trinity.</strong> A fork of <a href="https://github.com/abilityai/trinity">Trinity</a> by Ability.ai.</p>
+<p align="center"><strong>A hardened home-server layer for Trinity.</strong> A fork of <a href="https://github.com/abilityai/trinity">Trinity by Ability AI</a>.</p>
 <!-- /slot:hero -->
 
 <p align="center">
@@ -31,7 +31,7 @@
 <!-- /slot:badges -->
 
 > [!NOTE]
-> **Determinity is a fork of [Trinity](https://github.com/abilityai/trinity) by [Ability.ai](https://www.ability.ai/trinity) (Apache 2.0).**
+> **Determinity is a fork of [Trinity](https://github.com/abilityai/trinity) by [Ability AI](https://www.ability.ai/trinity) (Apache 2.0).**
 > For the platform itself, its documentation and its support, go upstream: [github.com/abilityai/trinity](https://github.com/abilityai/trinity) and [docs.ability.ai](https://docs.ability.ai). This fork adds a layer around Trinity. It does not replace it.
 
 ## Why I forked it
@@ -64,9 +64,9 @@ Each difference is a separate, self-contained change, and everything under `home
 
 ## How it tracks upstream
 
-- **A daily sync.** [`hq-upstream-sync.yml`](.github/workflows/hq-upstream-sync.yml) merges upstream's latest release tag into `hq`, the default branch. Before it pushes, it gates the merge on a frontend build and a backend compile. If the merge conflicts or the gate fails, it opens a pull request for me to fix and pushes nothing.
-- **Upstream files stay as upstream wrote them.** There are four exceptions: this section of the README, the lines added at the end of `NOTICE`, a short Determinity section at the end of the pull request template, and a UI fix from upstream [#4669](https://github.com/abilityai/trinity/pull/4669). Upstream has already merged that fix into `dev`, and the sync drops it here once a release includes it.
-- **Everything Determinity adds lives under [`homeserver/`](homeserver/)**, plus the two `hq-*` workflows. Upstream has no such folder, so the sync can't conflict there.
+- **A daily sync.** [`hq-upstream-sync.yml`](.github/workflows/hq-upstream-sync.yml) merges upstream's latest release tag into `hq`, the default branch. Before it pushes, it gates the merge on a frontend build, a backend compile and the upstream edit check. If the merge conflicts or the gate fails, it opens a pull request for me to fix and pushes nothing.
+- **Upstream files stay as upstream wrote them, except the ones in [`homeserver/UPSTREAM-EDITS.yaml`](homeserver/UPSTREAM-EDITS.yaml).** That file lists each upstream file the fork changes and why: today this section of the README, a few lines at the end of `NOTICE`, a short section at the end of the pull request template, and the grid pan fix from upstream [#4669](https://github.com/abilityai/trinity/pull/4669) with its test. A check on every pull request and in the sync fails if a file differs from upstream without being listed. When an upstream release includes a carried fix, the check reports the entry as stale and it is removed.
+- **Everything Determinity adds lives under [`homeserver/`](homeserver/)**, plus the `hq-*` workflows and the README images in `docs/assets/`. Upstream has none of these files, so the sync can't conflict there.
 
 ## Status and support
 
