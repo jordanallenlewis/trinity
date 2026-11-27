@@ -20,7 +20,8 @@ Exit 1 when:
     upstream's own versions of that file;
   - a listed file lost a marker, removes more upstream lines than its
     `removes` allows, adds fewer lines than its `adds` floor, holds a
-    conflict marker the release does not, no longer has its `sha256`, was
+    conflict marker line (<<<<<<<, =======, |||||||, >>>>>>>) the release
+    does not, no longer has its `sha256`, was
     deleted, or matches the release again (dropped; for `carried`, only
     when the release lacks a marker or has a different binary);
   - a `fork` entry's marker is also in the release, so it does not show the
@@ -29,6 +30,9 @@ Exit 1 when:
     release;
   - an `absent` path is present in HEAD;
   - the base is not an ancestor of HEAD.
+With --strict, every stale note fails too: a carried entry the release now
+has, an `adds` floor below what the change adds (raise it), and a carried
+binary the release ships.
 Exit 2 when the ledger is malformed or missing, or the base or head can't be
 found.
 
@@ -62,7 +66,7 @@ REPEATABLE = ("marker",)
 KINDS = ("fork", "carried")
 MIN_MARKER = 8
 HELD_ROOT = ".github/workflows/"
-CONFLICT = re.compile(r"^(<{7}|>{7})( |$)")
+CONFLICT = re.compile(r"^(<{7}|>{7}|\|{7})( |$)|^={7}$")
 
 
 class LedgerError(Exception):
@@ -298,9 +302,11 @@ def check_listed(base, head, path, e, changed, strict, problems, notes):
         else:
             problems.append(f"{path}: matches {base} again; the fork's edit was dropped")
         return
-    for m in e["marker"]:
-        if m not in head_text:
-            problems.append(f"{path}: marker not found ({m!r})")
+    if e["kind"] == "fork" or not all_in_base:
+        # (For a carried fix the release has, the message below covers it.)
+        for m in e["marker"]:
+            if m not in head_text:
+                problems.append(f"{path}: marker not found ({m!r})")
     base_lines = set(base_text.splitlines())
     for n, line in enumerate(head_text.splitlines(), 1):
         if CONFLICT.match(line) and line not in base_lines:
@@ -323,8 +329,12 @@ def check_listed(base, head, path, e, changed, strict, problems, notes):
     if removed > e["removes"]:
         problems.append(f"{path}: removes {removed} upstream line(s), the ledger allows {e['removes']}")
     if added < e["adds"]:
-        problems.append(f"{path}: adds {added} line(s), the ledger expects at least {e['adds']}; "
-                        "part of the fork's change is gone (or lower `adds` in the same change)")
+        problems.append(f"{path}: adds {added} line(s) over {base}, the ledger expects at least "
+                        f"{e['adds']}: part of the fork's change is gone, or {base} now has some "
+                        "of it; check the diff and lower `adds` in the same change")
+    elif added > e["adds"]:
+        stale.append(f"{path}: adds {added} line(s) over {base}, the ledger has {e['adds']}; "
+                     f"raise `adds` to {added} so the floor follows the change")
 
 
 def check(base, head, owned, held, edits, strict=False, absent=()):
@@ -348,14 +358,15 @@ def check(base, head, owned, held, edits, strict=False, absent=()):
     for path in sorted(listed):
         if matches(path, owned):
             problems.append(f"{path}: listed in edits but also matches an owned path")
-    held_kept = []
+    held_kept, left_out = [], []
     for path in sorted(changed):
         if matches(path, owned) or path in listed:
             continue
         if matches(path, held):
             ok, why = held_ok(base, head, path, absent)
             if ok:
-                held_kept.append(path)
+                gone = path in absent and read_blob(head, path) is None
+                (left_out if gone else held_kept).append(path)
             else:
                 problems.append(f"{path}: held path {why}")
             continue
@@ -370,7 +381,11 @@ def check(base, head, owned, held, edits, strict=False, absent=()):
         elif read_blob(head, path) is not None:
             problems.append(f"{path}: under absent but present in {head}; remove it from absent")
         elif read_blob(base, path) is None:
-            notes.append(f"{path}: under absent but not in {base} either; remove it from absent")
+            notes.append(f"{path}: under absent and not in {base} either; keep it while a later "
+                         "release may add it back, or remove it")
+    if left_out:
+        notes.append(f"{len(left_out)} held path(s) in {base} left out on purpose (absent): "
+                     + ", ".join(left_out))
     if held_kept:
         notes.append(f"{len(held_kept)} held path(s) differ from {base} only as the sync allows: "
                      + ", ".join(held_kept))
@@ -404,7 +419,7 @@ def main(argv=None):
         print(f"note: {n}")
     for p in problems:
         print(f"error: {p}", file=sys.stderr)
-    total = (f"upstream edits: base {base}, {len(edits)} listed, "
+    total = (f"upstream edits: base {base}, {len(edits)} listed, {len(absent)} absent, "
              f"{len(problems)} problem(s), {len(notes)} note(s)")
     print(total)
     write_summary([f"error: {p}" for p in problems] + [f"note: {n}" for n in notes] + [total])

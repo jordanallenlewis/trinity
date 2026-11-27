@@ -406,8 +406,49 @@ class CheckTests(unittest.TestCase):
         self.write("README.md", README_FORK)
         self.commit()
         problems, _ = cue.check("v1.0.0", "HEAD", self.owned, self.held, edits)
+        self.assertEqual(problems, [
+            "README.md: adds 1 line(s) over v1.0.0, the ledger expects at least 3: part of the "
+            "fork's change is gone, or v1.0.0 now has some of it; check the diff and lower `adds` "
+            "in the same change"])
+
+    def test_adds_floor_boundaries_and_growth(self):
+        _, _, edits, _ = cue.parse_ledger(LEDGER.replace("    adds: 1\n    reason: Fork section.",
+                                                         "    adds: 2\n    reason: Fork section."))
+        self.write("NOTICE", NOTICE_FORK)
+        # One under the floor fails, at the floor is clean, one over is a
+        # stale note (raise `adds`), which --strict fails.
+        for body, want in (("<!-- fork -->\n", "fail"), ("<!-- fork -->\nx\n", "clean"),
+                           ("<!-- fork -->\nx\ny\n", "grew")):
+            self.write("README.md", body + "upstream readme\n")
+            self.commit()
+            problems, notes = cue.check("v1.0.0", "HEAD", self.owned, self.held, edits)
+            strict, _ = cue.check("v1.0.0", "HEAD", self.owned, self.held, edits, strict=True)
+            if want == "fail":
+                self.assertEqual(len(problems), 1)
+                self.assertIn("adds 1 line(s) over v1.0.0, the ledger expects at least 2", problems[0])
+            elif want == "clean":
+                self.assertEqual((problems, notes, strict), ([], [], []))
+            else:
+                self.assertEqual(problems, [])
+                self.assertEqual(notes, ["README.md: adds 3 line(s) over v1.0.0, the ledger has 2; "
+                                         "raise `adds` to 3 so the floor follows the change"])
+                self.assertEqual(strict, notes)
+
+    def test_carried_fix_partly_in_release_names_both_causes(self):
+        # The release ships one of the carried fix's lines (not a marker); a
+        # clean sync takes it as a common line, so the fork adds fewer.
+        _, _, edits, _ = cue.parse_ledger(LEDGER.replace("    adds: 1\n    reason: Added lines.",
+                                                         "    adds: 2\n    reason: Added lines."))
+        self.write("NOTICE", "upstream notice\nfix helper line\n")
+        sh(self.d, "git", "commit", "-qam", "upstream ships part of the fix")
+        sh(self.d, "git", "tag", "v1.0.1")
+        self.write("README.md", README_FORK)
+        self.write("NOTICE", "upstream notice\nfix helper line\nfork notice\n")
+        self.commit()
+        problems, _ = cue.check("v1.0.1", "HEAD", self.owned, self.held, edits)
         self.assertEqual(len(problems), 1)
-        self.assertIn("README.md: adds 1 line(s), the ledger expects at least 3", problems[0])
+        self.assertIn("NOTICE: adds 1 line(s) over v1.0.1, the ledger expects at least 2", problems[0])
+        self.assertIn("or v1.0.1 now has some of it", problems[0])
 
     def test_conflict_markers_in_listed_file_fail(self):
         self.write("README.md", "<!-- fork -->\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> v1.0.1\nupstream readme\n")
@@ -415,6 +456,80 @@ class CheckTests(unittest.TestCase):
         self.commit()
         problems, _ = self.run_check()
         self.assertEqual(problems, ["README.md:2: conflict marker left in the file"])
+
+    def test_each_conflict_marker_line_fails_alone(self):
+        # A hand-cleaned conflict can leave any one of git's marker lines.
+        self.write("NOTICE", NOTICE_FORK)
+        for line in ("<<<<<<< HEAD", "<<<<<<<", ">>>>>>> v1.0.1", "=======", "||||||| base", "|||||||"):
+            self.write("README.md", f"<!-- fork -->\nours\n{line}\ntheirs\nupstream readme\n")
+            self.commit()
+            problems, _ = self.run_check()
+            self.assertEqual(problems, ["README.md:3: conflict marker left in the file"], line)
+        # Lines that only look like markers, and a marker line the release
+        # itself has, pass.
+        for line in ("========", "======= x", "<<<<<<<< x", "|||||||x", "a ======="):
+            self.write("README.md", f"<!-- fork -->\nours\n{line}\nupstream readme\n")
+            self.commit()
+            self.assertEqual(self.run_check()[0], [], line)
+
+    def test_conflict_line_in_release_is_not_flagged(self):
+        self.write("README.md", "upstream readme\n=======\n")
+        sh(self.d, "git", "commit", "-qam", "upstream has a rule line")
+        sh(self.d, "git", "tag", "v1.0.1")
+        self.write("README.md", "<!-- fork -->\nupstream readme\n=======\n")
+        self.write("NOTICE", NOTICE_FORK)
+        self.commit()
+        self.assertEqual(self.run_check(base="v1.0.1")[0], [])
+
+    def test_carried_fix_in_release_with_lost_marker_is_one_error(self):
+        _, _, edits, _ = cue.parse_ledger(LEDGER.replace("    marker: 'fork notice'\n",
+                                                         "    marker: 'fork notice'\n    marker: 'second fix line'\n"))
+        self.write("NOTICE", "upstream notice\nfork notice\nsecond fix line\n")
+        sh(self.d, "git", "commit", "-qam", "upstream ships the fix")
+        sh(self.d, "git", "tag", "v1.0.1")
+        self.write("README.md", README_FORK)
+        self.write("NOTICE", "upstream notice\nfork notice\nsecond fix, edited\n")
+        self.commit()
+        problems, _ = cue.check("v1.0.1", "HEAD", self.owned, self.held, edits)
+        self.assertEqual(problems, [
+            "NOTICE: v1.0.1 has the carried fix's markers, and the fork's copy removes 1 of its "
+            "line(s) (the ledger allows 0); take the release's copy and remove the entry"])
+
+    def test_held_version_only_on_a_merged_side_branch(self):
+        # Upstream's history can hide a workflow version behind a merge that
+        # kept the other side; the held check walks the full history.
+        self._workflow_fork()
+        self.commit()
+        sh(self.d, "git", "branch", "fork")
+        sh(self.d, "git", "checkout", "-q", "-b", "side", "v1.0.0")
+        self.write(".github/workflows/codeql.yml", "side version\n")
+        sh(self.d, "git", "commit", "-qam", "side edit")
+        sh(self.d, "git", "checkout", "-q", "v1.0.0")
+        sh(self.d, "git", "merge", "-q", "-s", "ours", "-m", "merge side, keep ours", "side")
+        sh(self.d, "git", "tag", "v1.0.1")
+        sh(self.d, "git", "checkout", "-q", "fork")
+        sh(self.d, "git", "merge", "-q", "--no-ff", "-m", "sync v1.0.1", "v1.0.1")
+        self.write(".github/workflows/codeql.yml", "side version\n")
+        self.commit()
+        self.assertEqual(self.run_check(base="v1.0.1")[0], [])
+        default_walk = cue.git("rev-list", "v1.0.1", "--", ".github/workflows/codeql.yml").stdout.split()
+        side = cue.git("rev-parse", "side").stdout.strip()
+        self.assertNotIn(side, default_walk)  # the fixture does hide it
+
+    def test_fork_binary_back_to_release_is_dropped_not_stale(self):
+        with open(os.path.join(self.d, "logo.png"), "wb") as f:
+            f.write(b"\x89PNG upstream")
+        sh(self.d, "git", "add", "-A")
+        sh(self.d, "git", "commit", "-qm", "upstream logo")
+        sh(self.d, "git", "tag", "v1.0.1")
+        self.write("README.md", README_FORK)
+        self.write("NOTICE", NOTICE_FORK)
+        self.commit()
+        _, _, edits, _ = cue.parse_ledger(LEDGER + "  - path: logo.png\n    kind: fork\n"
+                                          f"    sha256: {'0' * 64}\n    reason: r\n")
+        problems, notes = cue.check("v1.0.1", "HEAD", self.owned, self.held, edits)
+        self.assertEqual(problems, ["logo.png: matches v1.0.1 again; the fork's file was dropped"])
+        self.assertEqual(notes, [])
 
     def test_absent_held_paths(self):
         self._workflow_fork()
@@ -424,7 +539,7 @@ class CheckTests(unittest.TestCase):
         _, held, edits, absent = cue.parse_ledger(text)
         problems, notes = cue.check("v1.0.0", "HEAD", self.owned, held, edits, absent=absent)
         self.assertEqual(problems, [])
-        self.assertEqual(notes, ["1 held path(s) differ from v1.0.0 only as the sync allows: "
+        self.assertEqual(notes, ["1 held path(s) in v1.0.0 left out on purpose (absent): "
                                  ".github/workflows/codeql.yml"])
         # Present again, or not in the release at all.
         self.write(".github/workflows/codeql.yml", "v1\n")
@@ -435,7 +550,8 @@ class CheckTests(unittest.TestCase):
         _, held, edits, absent = cue.parse_ledger(LEDGER + "absent:\n  - .github/workflows/never.yml\n")
         problems, notes = cue.check("v1.0.0", "HEAD", self.owned, held, edits, absent=absent)
         self.assertEqual(problems, [])
-        self.assertIn(".github/workflows/never.yml: under absent but not in v1.0.0", notes[0])
+        self.assertEqual(notes, [".github/workflows/never.yml: under absent and not in v1.0.0 either; "
+                                 "keep it while a later release may add it back, or remove it"])
 
     def test_upstream_deletes_then_readds_a_workflow(self):
         # Upstream drops codeql.yml, the fork follows; a later release adds it
@@ -526,6 +642,19 @@ class CheckTests(unittest.TestCase):
         self.commit()
         problems, _ = cue.check("v1.0.0", "HEAD", ["src/*"], self.held, self.edits)
         self.assertEqual(problems, ["src/app.py: in v1.0.0 but matches an owned path; narrow the glob"])
+
+    def test_main_passes_absent_and_strict(self):
+        self._workflow_fork()
+        os.remove(os.path.join(self.d, ".github/workflows/codeql.yml"))
+        self.write("homeserver/UPSTREAM-EDITS.yaml", LEDGER + "absent:\n  - .github/workflows/codeql.yml\n")
+        self.write("NOTICE", "upstream notice\nfork notice\nfork notice two\n")  # adds 2 > 1: stale
+        self.commit()
+        import contextlib, io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(cue.main(["--base", "v1.0.0"]), 0)
+            self.assertEqual(cue.main(["--base", "v1.0.0", "--strict"]), 1)
+        self.assertIn("2 listed, 1 absent, 0 problem(s)", out.getvalue())
 
     def test_main_exit_codes_and_summary(self):
         self.write("homeserver/UPSTREAM-EDITS.yaml", LEDGER)

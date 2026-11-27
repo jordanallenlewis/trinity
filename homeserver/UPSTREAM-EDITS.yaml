@@ -33,8 +33,13 @@
 # either one or more `marker` lines (strings of at least 8 characters that
 # must appear in the file) with `removes` (how many upstream lines the change
 # may remove) and `adds` (the fewest lines the change adds), or `sha256` (the
-# file's hash, for a binary file). A change that makes an edit smaller lowers
-# its `adds` in the same pull request.
+# file's hash, for a binary file). `adds` is the exact count the change adds
+# today: a change that makes an edit smaller lowers it, and one that makes it
+# larger raises it, in the same pull request (the check reports growth as
+# stale, and the pull request check runs with --strict).
+#
+# After a sync, the check names any entry the new release made stale; I remove
+# those entries in the next pull request to `hq`, which fails until I do.
 
 owned:
   - homeserver/*
@@ -74,11 +79,11 @@ edits:
     marker: "if (el?.closest('input, textarea, [contenteditable=\"true\"]')) return"
     removes: 0
     adds: 21
-    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it.
+    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below.
 
   - path: src/frontend/e2e/grid-pan-native-drag.spec.js
     kind: carried
     marker: "Grid canvas pan must never turn into a browser drag."
     removes: 0
     adds: 106
-    reason: The end-to-end test that comes with the grid pan fix. It goes when the fix does.
+    reason: The end-to-end test that comes with the grid pan fix (FleetGrid.vue above). It goes when the fix does.
