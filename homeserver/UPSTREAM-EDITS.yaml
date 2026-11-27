@@ -3,31 +3,38 @@
 # homeserver/ci/check-upstream-edits.py compares `hq` with the upstream
 # release it is built on. It fails when an upstream file differs and is not
 # listed here, or when a listed file loses the fork's change: a marker is
-# gone, more upstream lines are removed than `removes` allows, or the file
-# matches upstream again (for example, a sync resolved a conflict by taking
-# upstream's side).
+# gone, more upstream lines are removed than `removes` allows, fewer lines are
+# added than `adds` expects, a conflict marker is left in, or the file matches
+# upstream again (for example, a sync resolved a conflict by taking upstream's
+# side).
 #
 # Each edit has a `kind`. A `fork` edit is permanent: its markers must not
 # appear in upstream's copy, and a file that matches upstream again always
 # fails. A `carried` edit is an upstream fix the fork carries until a release
-# includes it: when the file matches a release that has every marker, the
-# entry is reported as stale and can be removed.
+# includes it: when the release has every marker, the entry is reported as
+# stale and is removed. If the release ships the fix in another shape and the
+# fork's copy still drops some of the release's lines, the check fails until
+# the file is taken from the release and the entry removed.
 #
 # Paths under `owned` are this fork's own files. Upstream has no such files
 # (the check fails if a release adds one), so they never conflict.
 #
-# Paths under `held` are upstream files the fork keeps at its own copy. The
-# sync keeps the fork's `.github/workflows` as they are and leaves new
-# upstream workflows out. A held file may be any upstream version of itself,
-# or absent if the fork never had it; a hand edit, or a deletion of a file the
-# fork had, fails like any other unlisted edit. A held file the fork does edit
-# is listed under `edits` and checked like any other edit.
+# Paths under `held` are upstream files the fork keeps at its own copy; they
+# must be under .github/workflows/. The sync keeps the fork's workflows as
+# they are and leaves new upstream workflows out. A held file may be any
+# version of itself from the release's history, or absent if the fork never
+# had it. A held file the fork leaves out on purpose goes under `absent` (one
+# plain path per line). A hand edit, or a deletion of a file the fork had,
+# fails like any other unlisted edit. A held file the fork does edit is listed
+# under `edits` and checked like any other edit.
 #
 # Keep the shape simple: `owned` and `held` are lists of globs (`owned` wins
 # where both match). Each `edits` item has `path`, `kind`, `reason`, and
 # either one or more `marker` lines (strings of at least 8 characters that
 # must appear in the file) with `removes` (how many upstream lines the change
-# may remove), or `sha256` (the file's hash, for a binary file).
+# may remove) and `adds` (the fewest lines the change adds), or `sha256` (the
+# file's hash, for a binary file). A change that makes an edit smaller lowers
+# its `adds` in the same pull request.
 
 owned:
   - homeserver/*
@@ -43,18 +50,21 @@ edits:
     kind: fork
     marker: "<!-- determinity:differences:end -->"
     removes: 0
+    adds: 80
     reason: The Determinity section at the top. Upstream's README follows it unchanged.
 
   - path: NOTICE
     kind: fork
     marker: "This product is a modified version of Trinity."
     removes: 0
+    adds: 8
     reason: Lines added at the end that name the fork and point to this list. Upstream's notice is kept as written.
 
   - path: .github/pull_request_template.md
     kind: fork
     marker: "## Determinity: guide and README"
     removes: 0
+    adds: 7
     reason: A short fork section at the end of the template.
 
   - path: src/frontend/src/components/FleetGrid.vue
@@ -63,10 +73,12 @@ edits:
     marker: "if (sel && !sel.isCollapsed) sel.removeAllRanges()"
     marker: "if (el?.closest('input, textarea, [contenteditable=\"true\"]')) return"
     removes: 0
+    adds: 21
     reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it.
 
   - path: src/frontend/e2e/grid-pan-native-drag.spec.js
     kind: carried
     marker: "Grid canvas pan must never turn into a browser drag."
     removes: 0
+    adds: 106
     reason: The end-to-end test that comes with the grid pan fix. It goes when the fix does.

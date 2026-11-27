@@ -8,29 +8,37 @@ Each `edits` entry has a `kind`:
   fork     a permanent fork change. It must stay: a file that matches the
            release again is a dropped edit, whatever the release contains.
   carried  an upstream fix the fork carries until a release includes it.
-           When the file matches a release that has every marker, the entry
-           is stale (a note, or a failure with --strict) and can be removed.
+           When the release has every marker, the entry is stale: a note,
+           or a failure with --strict. If the fork's copy still removes
+           more of the release's lines than `removes` allows (the release
+           shipped the fix in another shape), it fails until someone takes
+           the release's copy and removes the entry.
 
 Exit 1 when:
   - an upstream file differs from the release and is not listed, and is not
     under an `owned` path, or is a `held` path whose copy is not one of
     upstream's own versions of that file;
   - a listed file lost a marker, removes more upstream lines than its
-    `removes` allows, no longer has its `sha256`, was deleted, or matches the
-    release again (dropped; for `carried`, only when the release lacks a
-    marker);
+    `removes` allows, adds fewer lines than its `adds` floor, holds a
+    conflict marker the release does not, no longer has its `sha256`, was
+    deleted, or matches the release again (dropped; for `carried`, only
+    when the release lacks a marker or has a different binary);
   - a `fork` entry's marker is also in the release, so it does not show the
     fork's change;
   - a listed path is also `owned`, or an `owned` glob matches a file in the
     release;
+  - an `absent` path is present in HEAD;
   - the base is not an ancestor of HEAD.
-Exit 2 when the ledger is malformed or missing, or the base can't be found.
+Exit 2 when the ledger is malformed or missing, or the base or head can't be
+found.
 
-Paths under `held` are upstream files the fork keeps at its own copy (the
-sync keeps the fork's workflows and leaves new upstream ones out). A held
-file may differ from the release only by being an older or newer upstream
-version of itself, or by being absent when the fork never had it. A held
-path that the fork does edit is listed in `edits` and checked as an edit.
+Paths under `held` (only under .github/workflows/) are upstream files the
+fork keeps at its own copy (the sync keeps the fork's workflows and leaves
+new upstream ones out). A held file may differ from the release only by
+being a version of itself from the release's history, or by being absent
+when the fork never had it or the path is under `absent` (held paths the
+fork leaves out on purpose). A held path that the fork does edit is listed
+in `edits` and checked as an edit.
 
 The ledger is read from the head commit, not from the working tree. Notes and
 problems also go to $GITHUB_STEP_SUMMARY when it is set.
@@ -49,10 +57,12 @@ import subprocess
 import sys
 
 DEFAULT_LEDGER = "homeserver/UPSTREAM-EDITS.yaml"
-EDIT_KEYS = ("path", "kind", "marker", "removes", "sha256", "reason")
+EDIT_KEYS = ("path", "kind", "marker", "removes", "adds", "sha256", "reason")
 REPEATABLE = ("marker",)
 KINDS = ("fork", "carried")
 MIN_MARKER = 8
+HELD_ROOT = ".github/workflows/"
+CONFLICT = re.compile(r"^(<{7}|>{7})( |$)")
 
 
 class LedgerError(Exception):
@@ -89,33 +99,35 @@ def _check_edit(i, e):
     if "sha256" in e:
         if not re.fullmatch(r"[0-9a-f]{64}", e["sha256"]):
             raise LedgerError(f"edit {i}: sha256 must be 64 lowercase hex digits")
-        if markers or "removes" in e:
-            raise LedgerError(f"edit {i}: a sha256 entry takes no marker or removes")
+        if markers or "removes" in e or "adds" in e:
+            raise LedgerError(f"edit {i}: a sha256 entry takes no marker, removes or adds")
         return
     if not markers:
         raise LedgerError(f"edit {i}: missing 'marker' (or 'sha256' for a binary file)")
     for m in markers:
         if len(m.strip()) < MIN_MARKER:
             raise LedgerError(f"edit {i}: marker {m!r} is shorter than {MIN_MARKER} characters")
-    if "removes" not in e:
-        raise LedgerError(f"edit {i}: missing 'removes' (upstream lines the change may remove)")
-    if not re.fullmatch(r"[0-9]+", e["removes"]):
-        raise LedgerError(f"edit {i}: removes must be a whole number")
-    e["removes"] = int(e["removes"])
+    for key, what in (("removes", "upstream lines the change may remove"),
+                      ("adds", "the fewest lines the change adds")):
+        if key not in e:
+            raise LedgerError(f"edit {i}: missing '{key}' ({what})")
+        if not re.fullmatch(r"[0-9]+", e[key]):
+            raise LedgerError(f"edit {i}: {key} must be a whole number")
+        e[key] = int(e[key])
 
 
 def parse_ledger(text):
-    """Parse the ledger's fixed shape: `owned:` and `held:` globs, `edits:` items."""
-    globs = {"owned": [], "held": []}
+    """Parse the ledger's fixed shape: `owned:`, `held:` and `absent:` lists, `edits:` items."""
+    globs = {"owned": [], "held": [], "absent": []}
     edits = []
     section, item = None, None
     for lineno, line in enumerate(text.splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         if not line.startswith(" "):
-            m = re.fullmatch(r"(owned|held|edits):\s*", line)
+            m = re.fullmatch(r"(owned|held|absent|edits):\s*", line)
             if not m:
-                raise LedgerError(f"line {lineno}: expected 'owned:', 'held:' or 'edits:'")
+                raise LedgerError(f"line {lineno}: expected 'owned:', 'held:', 'absent:' or 'edits:'")
             section, item = m.group(1), None
             continue
         if section is None:
@@ -124,6 +136,10 @@ def parse_ledger(text):
         if m and section in globs:
             glob = _value(m.group(1), lineno)
             _check_glob(glob, lineno)
+            if section in ("held", "absent") and not glob.startswith(HELD_ROOT):
+                raise LedgerError(f"line {lineno}: {section} paths must be under {HELD_ROOT}")
+            if section == "absent" and any(c in glob for c in "*?["):
+                raise LedgerError(f"line {lineno}: absent takes plain paths, not globs")
             globs[section].append(glob)
             continue
         if section == "edits":
@@ -152,12 +168,14 @@ def parse_ledger(text):
         if e["path"] in seen:
             raise LedgerError(f"edit {i}: '{e['path']}' listed twice")
         seen.add(e["path"])
-    return globs["owned"], globs["held"], edits
+    for path in globs["absent"]:
+        if not matches(path, globs["held"]):
+            raise LedgerError(f"absent path '{path}' is not under a held glob")
+    return globs["owned"], globs["held"], edits, globs["absent"]
 
 
 def matches(path, globs):
     return any(fnmatch.fnmatchcase(path, g) for g in globs)
-
 
 
 def git(*args, check=True, binary=False):
@@ -208,10 +226,13 @@ def object_ids(specs):
     return out
 
 
-def held_ok(base, head, path):
-    """A held path may only be an upstream version of itself, or absent when the fork never had it."""
+def held_ok(base, head, path, absent=()):
+    """A held path may only be an upstream version of itself, or absent when the
+    fork never had it or the ledger leaves it out on purpose."""
     head_id = object_ids([f"{head}:{path}"])[f"{head}:{path}"]
     if head_id is None:
+        if path in absent:
+            return True, ""
         # The fork's own commits and the commit each one was built on (its
         # first parent): the fork had the file if any of them has it. A
         # merge's other parents are upstream's side and do not count.
@@ -219,20 +240,30 @@ def held_ok(base, head, path):
         for line in git("rev-list", "--parents", f"{base}..{head}").stdout.splitlines():
             seen.update(line.split()[:2])
         ids = object_ids([f"{c}:{path}" for c in sorted(seen)])
-        return all(v is None for v in ids.values()), "deleted by the fork"
-    upstream = git("rev-list", base, "--", path).stdout.split()
-    ids = object_ids([f"{c}:{path}" for c in upstream])
-    return head_id in ids.values(), "differs from every upstream version of it"
+        return (all(v is None for v in ids.values()),
+                "deleted by the fork; restore upstream's copy, or add it to `absent` "
+                "if the fork leaves it out on purpose")
+    upstream = git("rev-list", "--full-history", base, "--", path).stdout.split()
+    ids = {v for v in object_ids([f"{c}:{path}" for c in upstream]).values() if v}
+    if not ids:
+        return False, ("has no upstream version; a fork workflow is named hq-*.yml or "
+                       "determinity-*.yml (owned), so rename or remove it")
+    return head_id in ids, ("differs from every upstream version of it; restore one of "
+                            "upstream's copies, or list the edit")
 
 
-def removed_lines(base, head, path):
+def line_counts(base, head, path):
+    """(added, removed) lines between base and head for one text file."""
     out = git("diff", "--numstat", "--no-renames", base, head, "--", path).stdout.split()
-    return int(out[1]) if len(out) >= 2 and out[1].isdigit() else 0
+    if len(out) >= 2 and out[0].isdigit() and out[1].isdigit():
+        return int(out[0]), int(out[1])
+    return 0, 0
 
 
 def check_listed(base, head, path, e, changed, strict, problems, notes):
     head_bytes = read_blob(head, path)
     base_bytes = read_blob(base, path)
+    stale = problems if strict else notes
     if head_bytes is None:
         if base_bytes is None:
             problems.append(f"{path}: listed but not in {head}")
@@ -242,7 +273,11 @@ def check_listed(base, head, path, e, changed, strict, problems, notes):
     if "sha256" in e:
         digest = hashlib.sha256(head_bytes).hexdigest()
         if path not in changed:
-            problems.append(f"{path}: matches {base} again; the fork's file was dropped")
+            if e["kind"] == "carried":
+                stale.append(f"{path}: matches {base} again; the release has the carried file, "
+                             "remove it from the ledger")
+            else:
+                problems.append(f"{path}: matches {base} again; the fork's file was dropped")
         elif digest != e["sha256"]:
             problems.append(f"{path}: sha256 is {digest}, ledger has {e['sha256']}")
         return
@@ -253,29 +288,51 @@ def check_listed(base, head, path, e, changed, strict, problems, notes):
         return
     base_text = base_bytes.decode("utf-8", "replace") if base_bytes is not None else ""
     in_base = [m for m in e["marker"] if m in base_text]
+    all_in_base = len(in_base) == len(e["marker"])
     if path not in changed:
-        if e["kind"] == "carried" and len(in_base) == len(e["marker"]):
-            msg = f"{path}: matches {base} again, which has the markers; remove it from the ledger"
-            (problems if strict else notes).append(msg)
+        if e["kind"] == "carried" and all_in_base:
+            stale.append(f"{path}: matches {base} again, which has the markers; remove it from the ledger")
+        elif e["kind"] == "carried":
+            problems.append(f"{path}: matches {base} again, which lacks a marker, so the carried fix "
+                            "was dropped; if the release fixed it another way, remove the entry")
         else:
             problems.append(f"{path}: matches {base} again; the fork's edit was dropped")
         return
     for m in e["marker"]:
         if m not in head_text:
             problems.append(f"{path}: marker not found ({m!r})")
+    base_lines = set(base_text.splitlines())
+    for n, line in enumerate(head_text.splitlines(), 1):
+        if CONFLICT.match(line) and line not in base_lines:
+            problems.append(f"{path}:{n}: conflict marker left in the file")
+            break
+    added, removed = line_counts(base, head, path)
     if e["kind"] == "fork":
         for m in in_base:
             problems.append(f"{path}: marker {m!r} is also in {base}, so it does not show the fork's change")
-    elif in_base and len(in_base) == len(e["marker"]):
-        notes.append(f"{path}: {base} has the carried fix's markers; reconcile the file and drop the entry")
-    removed = removed_lines(base, head, path)
+    elif all_in_base:
+        # The release ships the carried fix. The entry goes; until the file is
+        # reconciled, a copy that drops the release's lines still fails.
+        if removed > e["removes"]:
+            problems.append(f"{path}: {base} has the carried fix's markers, and the fork's copy removes "
+                            f"{removed} of its line(s) (the ledger allows {e['removes']}); take the "
+                            "release's copy and remove the entry")
+        else:
+            stale.append(f"{path}: {base} has the carried fix's markers; reconcile the file and drop the entry")
+        return
     if removed > e["removes"]:
         problems.append(f"{path}: removes {removed} upstream line(s), the ledger allows {e['removes']}")
+    if added < e["adds"]:
+        problems.append(f"{path}: adds {added} line(s), the ledger expects at least {e['adds']}; "
+                        "part of the fork's change is gone (or lower `adds` in the same change)")
 
 
-def check(base, head, owned, held, edits, strict=False):
+def check(base, head, owned, held, edits, strict=False, absent=()):
     """Return (problems, notes)."""
     problems, notes = [], []
+    for ref in (base, head):
+        if not ref_exists(ref):
+            raise RuntimeError(f"{ref} is not a commit here; fetch it or pass another --base")
     if git("merge-base", "--is-ancestor", base, head, check=False).returncode != 0:
         return [f"{base} is not an ancestor of {head}"], notes
     for path in git("ls-tree", "-r", "-z", "--name-only", base).stdout.split("\0"):
@@ -296,17 +353,24 @@ def check(base, head, owned, held, edits, strict=False):
         if matches(path, owned) or path in listed:
             continue
         if matches(path, held):
-            ok, why = held_ok(base, head, path)
+            ok, why = held_ok(base, head, path, absent)
             if ok:
                 held_kept.append(path)
             else:
-                problems.append(f"{path}: held path {why}; restore upstream's copy or list the edit")
+                problems.append(f"{path}: held path {why}")
             continue
         problems.append(f"{path}: differs from {base} but is not in the ledger")
     for path, e in sorted(listed.items()):
         if matches(path, owned):
             continue
         check_listed(base, head, path, e, changed, strict, problems, notes)
+    for path in absent:
+        if path in listed:
+            problems.append(f"{path}: under absent and also listed in edits")
+        elif read_blob(head, path) is not None:
+            problems.append(f"{path}: under absent but present in {head}; remove it from absent")
+        elif read_blob(base, path) is None:
+            notes.append(f"{path}: under absent but not in {base} either; remove it from absent")
     if held_kept:
         notes.append(f"{len(held_kept)} held path(s) differ from {base} only as the sync allows: "
                      + ", ".join(held_kept))
@@ -329,9 +393,9 @@ def main(argv=None):
     ap.add_argument("--strict", action="store_true", help="stale entries fail too")
     a = ap.parse_args(argv)
     try:
-        owned, held, edits = parse_ledger(read_ledger(a.head, a.ledger))
+        owned, held, edits, absent = parse_ledger(read_ledger(a.head, a.ledger))
         base = a.base or default_base(a.head)
-        problems, notes = check(base, a.head, owned, held, edits, a.strict)
+        problems, notes = check(base, a.head, owned, held, edits, a.strict, absent)
     except (LedgerError, RuntimeError, OSError) as exc:
         print(f"upstream edits: {exc}", file=sys.stderr)
         write_summary([f"error: {exc}"])

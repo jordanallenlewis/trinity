@@ -2,7 +2,7 @@ name: hq upstream edits
 
 # Fails when an upstream file differs from the release `hq` is built on and is
 # not listed in homeserver/UPSTREAM-EDITS.yaml, or when a listed file lost its
-# marker. Standard library only; no secrets.
+# marker. --strict: a stale entry fails too. Standard library only; no secrets.
 
 on:
   pull_request:
@@ -35,4 +35,4 @@ jobs:
         run: python3 -m unittest homeserver/ci/test_check_upstream_edits.py
 
       - name: Check the ledger
-        run: python3 homeserver/ci/check-upstream-edits.py
+        run: python3 homeserver/ci/check-upstream-edits.py --strict
