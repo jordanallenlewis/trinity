@@ -4,20 +4,31 @@
 # release it is built on. It fails when an upstream file differs and is not
 # listed here, or when a listed file no longer carries its marker (for
 # example, a sync resolved a conflict by taking upstream's side). A listed
-# file that matches upstream again is reported as stale, so the entry can be
-# removed. That happens when an upstream release ships the same change.
+# file that matches upstream again is stale only when upstream's copy has the
+# marker too, which happens when an upstream release ships the same change;
+# the entry can then be removed. If upstream's copy lacks the marker, the
+# fork's edit was dropped and the check fails.
 #
 # Paths under `owned` are this fork's own files. Upstream has no such files,
 # so they never conflict and are not checked here.
 #
-# Keep the shape simple: `owned` is a list of globs, and each `edits` item has
-# `path`, `marker` (a string that must appear in the file) and `reason`.
+# Paths under `held` are upstream files the fork keeps at its own copy on
+# purpose. The sync keeps the fork's `.github/workflows` as they are and
+# leaves new upstream workflows out, so those files differ from the release
+# without an entry. The check skips them and reports how many differ.
+#
+# Keep the shape simple: `owned` and `held` are lists of globs (`owned` wins
+# where both match), and each `edits` item has `path`, `marker` (a string
+# that must appear in the file) and `reason`.
 
 owned:
   - homeserver/*
   - docs/assets/determinity-*
   - .github/workflows/hq-*.yml
   - .github/workflows/determinity-*.yml
+
+held:
+  - .github/workflows/*
 
 edits:
   - path: README.md
@@ -33,7 +44,7 @@ edits:
     reason: A short fork section at the end of the template.
 
   - path: src/frontend/src/components/FleetGrid.vue
-    marker: "onCanvasDragStart"
+    marker: '@dragstart="onCanvasDragStart"'
     reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it.
 
   - path: src/frontend/e2e/grid-pan-native-drag.spec.js

@@ -6,12 +6,22 @@ v<VERSION>, or refs/tags/upstream-v<VERSION> if the sync fetched it there).
 
 Fails (exit 1) when:
   - an upstream file differs from the release and is not listed, and is not
-    under a path in `owned`;
-  - a listed file that still differs no longer contains its marker;
+    under a path in `owned` or `held`;
+  - a listed file no longer contains its marker. If the file matches the
+    release again and the release does not carry the marker either, the
+    fork's edit was dropped (for example, a conflict was resolved by taking
+    upstream's side), and that fails too;
   - the ledger is malformed, or the base is not an ancestor of HEAD.
 
-A listed file that matches the release again is reported as stale (exit 0,
-or exit 1 with --strict) so the entry can be removed.
+A listed file that matches the release again and still contains its marker
+is reported as stale (exit 0, or exit 1 with --strict): the release ships
+the same change, so the entry can be removed.
+
+Paths under `held` are upstream files the fork keeps at its own copy (or
+leaves out) on purpose. They are not checked; the count is reported.
+
+The ledger is read from the head commit, so the result describes that
+commit and not the working tree.
 
 Standard library only. Usage:
   check-upstream-edits.py [--base REF] [--head REF] [--ledger PATH] [--strict]
@@ -48,26 +58,27 @@ def _value(raw, lineno):
 
 
 def parse_ledger(text):
-    """Parse the ledger's fixed shape: `owned:` globs and `edits:` items."""
-    owned, edits = [], []
+    """Parse the ledger's fixed shape: `owned:` and `held:` globs, `edits:` items."""
+    globs = {"owned": [], "held": []}
+    edits = []
     section, item = None, None
     for lineno, line in enumerate(text.splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         if not line.startswith(" "):
-            m = re.fullmatch(r"(owned|edits):\s*", line)
+            m = re.fullmatch(r"(owned|held|edits):\s*", line)
             if not m:
-                raise LedgerError(f"line {lineno}: expected 'owned:' or 'edits:'")
+                raise LedgerError(f"line {lineno}: expected 'owned:', 'held:' or 'edits:'")
             section, item = m.group(1), None
             continue
         if section is None:
             raise LedgerError(f"line {lineno}: entry outside a section")
         m = re.fullmatch(r"  - (.*)", line)
-        if m and section == "owned":
+        if m and section in globs:
             glob = _value(m.group(1), lineno)
             if not glob:
                 raise LedgerError(f"line {lineno}: empty glob")
-            owned.append(glob)
+            globs[section].append(glob)
             continue
         if section == "edits":
             m = re.fullmatch(r"  - (\w+):\s*(.*)", line) or re.fullmatch(r"    (\w+):\s*(.*)", line)
@@ -94,7 +105,7 @@ def parse_ledger(text):
         if e["path"] in seen:
             raise LedgerError(f"edit {i}: '{e['path']}' listed twice")
         seen.add(e["path"])
-    return owned, edits
+    return globs["owned"], globs["held"], edits
 
 
 def is_owned(path, owned):
@@ -122,7 +133,15 @@ def default_base(head):
     raise RuntimeError(f"upstream tag v{version} not found; fetch it or pass --base")
 
 
-def check(base, head, owned, edits, strict=False):
+def read_ledger(head, path):
+    """Read the ledger as committed in `head`, not from the working tree."""
+    blob = git("show", f"{head}:{path}", check=False)
+    if blob.returncode != 0:
+        raise RuntimeError(f"{path} not found in {head}")
+    return blob.stdout
+
+
+def check(base, head, owned, held, edits, strict=False):
     """Return (problems, notes)."""
     problems, notes = [], []
     if git("merge-base", "--is-ancestor", base, head, check=False).returncode != 0:
@@ -134,19 +153,33 @@ def check(base, head, owned, edits, strict=False):
         if path:
             changed[path] = status
     listed = {e["path"]: e for e in edits}
+    held_diffs = 0
     for path in sorted(changed):
         if is_owned(path, owned):
             if path in listed:
                 problems.append(f"{path}: listed in edits but also matches an owned path")
             continue
+        if is_owned(path, held):
+            if path in listed:
+                problems.append(f"{path}: listed in edits but also matches a held path")
+            else:
+                held_diffs += 1
+            continue
         if path not in listed:
             problems.append(f"{path}: differs from {base} but is not in the ledger")
     for path, e in sorted(listed.items()):
-        if is_owned(path, owned):
+        if is_owned(path, owned) or is_owned(path, held):
             continue
         if path not in changed:
-            msg = f"{path}: matches {base} again; remove it from the ledger"
-            (problems if strict else notes).append(msg)
+            # Same content as the release. Stale only if the release itself
+            # carries the change; otherwise the fork's edit was dropped.
+            blob = git("show", f"{head}:{path}", check=False)
+            if blob.returncode == 0 and e["marker"] in blob.stdout:
+                msg = f"{path}: matches {base} again, which has the marker; remove it from the ledger"
+                (problems if strict else notes).append(msg)
+            else:
+                problems.append(f"{path}: matches {base} again, which lacks the marker "
+                                f"({e['marker']!r}); the fork's edit was dropped")
             continue
         if changed[path] == "D":
             problems.append(f"{path}: deleted from the fork; the ledger does not cover deletions")
@@ -154,6 +187,8 @@ def check(base, head, owned, edits, strict=False):
         blob = git("show", f"{head}:{path}", check=False)
         if blob.returncode != 0 or e["marker"] not in blob.stdout:
             problems.append(f"{path}: marker not found ({e['marker']!r})")
+    if held_diffs:
+        notes.append(f"{held_diffs} held path(s) differ from {base} and are not checked")
     return problems, notes
 
 
@@ -161,14 +196,13 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--base")
     ap.add_argument("--head", default="HEAD")
-    ap.add_argument("--ledger", default=DEFAULT_LEDGER)
+    ap.add_argument("--ledger", default=DEFAULT_LEDGER, help="path of the ledger in --head")
     ap.add_argument("--strict", action="store_true", help="stale entries fail too")
     a = ap.parse_args(argv)
     try:
-        with open(a.ledger, encoding="utf-8") as f:
-            owned, edits = parse_ledger(f.read())
+        owned, held, edits = parse_ledger(read_ledger(a.head, a.ledger))
         base = a.base or default_base(a.head)
-        problems, notes = check(base, a.head, owned, edits, a.strict)
+        problems, notes = check(base, a.head, owned, held, edits, a.strict)
     except (LedgerError, RuntimeError, OSError) as exc:
         print(f"upstream edits: {exc}", file=sys.stderr)
         return 2

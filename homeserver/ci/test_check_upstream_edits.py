@@ -20,6 +20,9 @@ owned:
   - homeserver/*
   - .github/workflows/hq-*.yml
 
+held:
+  - .github/workflows/*
+
 edits:
   - path: README.md
     marker: "<!-- fork -->"
@@ -50,8 +53,9 @@ def sh(cwd, *args):
 
 class ParseTests(unittest.TestCase):
     def test_parses_shape(self):
-        owned, edits = cue.parse_ledger(LEDGER)
+        owned, held, edits = cue.parse_ledger(LEDGER)
         self.assertEqual(owned, ["homeserver/*", ".github/workflows/hq-*.yml"])
+        self.assertEqual(held, [".github/workflows/*"])
         self.assertEqual([e["path"] for e in edits], ["README.md", "NOTICE"])
         self.assertEqual(edits[0]["marker"], "<!-- fork -->")
         self.assertEqual(edits[1]["marker"], "fork notice")
@@ -87,7 +91,7 @@ class CheckTests(unittest.TestCase):
         sh(self.d, "git", "commit", "-qm", "upstream")
         sh(self.d, "git", "tag", "v1.0.0")
         os.chdir(self.d)
-        self.owned, self.edits = cue.parse_ledger(LEDGER)
+        self.owned, self.held, self.edits = cue.parse_ledger(LEDGER)
 
     def tearDown(self):
         os.chdir(self.old)
@@ -103,8 +107,8 @@ class CheckTests(unittest.TestCase):
         sh(self.d, "git", "add", "-A")
         sh(self.d, "git", "commit", "-qm", "fork")
 
-    def run_check(self, strict=False):
-        return cue.check("v1.0.0", "HEAD", self.owned, self.edits, strict)
+    def run_check(self, strict=False, base="v1.0.0"):
+        return cue.check(base, "HEAD", self.owned, self.held, self.edits, strict)
 
     def test_clean_fork(self):
         self.write("README.md", "<!-- fork -->\nupstream readme\n")
@@ -129,11 +133,11 @@ class CheckTests(unittest.TestCase):
         self.write("README.md", "<!-- fork -->\n")
         self.write("NOTICE", "fork notice\n")
         self.write("src/new.py", "x\n")
-        self.write(".github/workflows/other.yml", "on: push\n")
+        self.write(".github/other.yml", "on: push\n")
         self.commit()
         problems, _ = self.run_check()
         self.assertEqual(sorted(p.split(":")[0] for p in problems),
-                         [".github/workflows/other.yml", "src/new.py"])
+                         [".github/other.yml", "src/new.py"])
 
     def test_lost_marker_fails(self):
         self.write("README.md", "someone took upstream's side and lost the section\n")
@@ -144,14 +148,83 @@ class CheckTests(unittest.TestCase):
         self.assertIn("README.md: marker not found", problems[0])
 
     def test_stale_entry_is_a_note_unless_strict(self):
+        # An upstream release ships the fork's NOTICE change.
+        self.write("NOTICE", "upstream notice\nfork notice\n")
+        sh(self.d, "git", "commit", "-qam", "upstream ships it")
+        sh(self.d, "git", "tag", "v1.0.1")
         self.write("README.md", "<!-- fork -->\n")
-        self.commit()  # NOTICE matches upstream again
-        problems, notes = self.run_check()
+        self.commit()  # NOTICE matches upstream again, marker included
+        problems, notes = self.run_check(base="v1.0.1")
         self.assertEqual(problems, [])
         self.assertEqual(len(notes), 1)
         self.assertIn("NOTICE", notes[0])
-        problems, _ = self.run_check(strict=True)
+        problems, _ = self.run_check(strict=True, base="v1.0.1")
         self.assertEqual(len(problems), 1)
+
+    def test_dropped_edit_fails(self):
+        # A conflict resolved by taking upstream's file wholesale: the file
+        # matches the release, and the release has no marker.
+        self.write("README.md", "<!-- fork -->\n")
+        self.commit()  # NOTICE is upstream's, without "fork notice"
+        problems, notes = self.run_check()
+        self.assertEqual(notes, [])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("NOTICE", problems[0])
+        self.assertIn("dropped", problems[0])
+
+    def test_dropped_edits_on_both_listed_files_fail(self):
+        sh(self.d, "git", "commit", "-q", "--allow-empty", "-m", "fork")
+        problems, notes = self.run_check()
+        self.assertEqual(notes, [])
+        self.assertEqual(sorted(p.split(":")[0] for p in problems), ["NOTICE", "README.md"])
+
+    def test_held_paths_are_skipped_and_counted(self):
+        # Replays the sync: upstream changes one workflow and adds another;
+        # the fork keeps its own copy of .github/workflows and drops the new
+        # one. The result must pass, with the held paths counted.
+        self.write(".github/workflows/frontend-build.yml", "v1\n")
+        sh(self.d, "git", "add", "-A")
+        sh(self.d, "git", "commit", "-qm", "upstream workflow")
+        sh(self.d, "git", "tag", "-f", "v1.0.0")
+        sh(self.d, "git", "checkout", "-q", "-b", "fork")
+        self.write("README.md", "<!-- fork -->\n")
+        self.write("NOTICE", "fork notice\n")
+        self.write(".github/workflows/hq-images.yml", "on: push\n")
+        self.commit()
+        sh(self.d, "git", "checkout", "-q", "main")
+        self.write(".github/workflows/frontend-build.yml", "v2\n")
+        self.write(".github/workflows/brand-new.yml", "on: push\n")
+        sh(self.d, "git", "add", "-A")
+        sh(self.d, "git", "commit", "-qm", "upstream release")
+        sh(self.d, "git", "tag", "v1.0.1")
+        sh(self.d, "git", "checkout", "-q", "fork")
+        sh(self.d, "git", "merge", "--no-commit", "--no-ff", "v1.0.1")
+        sh(self.d, "git", "checkout", "HEAD", "--", ".github/workflows")
+        sh(self.d, "git", "rm", "-q", "--cached", ".github/workflows/brand-new.yml")
+        os.remove(os.path.join(self.d, ".github/workflows/brand-new.yml"))
+        sh(self.d, "git", "commit", "-qm", "merge")
+        problems, notes = self.run_check(base="v1.0.1")
+        self.assertEqual(problems, [])
+        self.assertEqual(notes, ["2 held path(s) differ from v1.0.1 and are not checked"])
+
+    def test_listed_and_held_fails(self):
+        _, held, edits = cue.parse_ledger(LEDGER + "  - path: .github/workflows/ci.yml\n"
+                                          "    marker: m\n    reason: r\n")
+        self.write("README.md", "<!-- fork -->\n")
+        self.write("NOTICE", "fork notice\n")
+        self.write(".github/workflows/ci.yml", "m\n")
+        self.commit()
+        problems, _ = cue.check("v1.0.0", "HEAD", self.owned, held, edits)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("held path", problems[0])
+
+    def test_ledger_is_read_from_head(self):
+        self.write("homeserver/UPSTREAM-EDITS.yaml", LEDGER)
+        self.commit()
+        self.write("homeserver/UPSTREAM-EDITS.yaml", "edits:\n")
+        self.assertEqual(cue.read_ledger("HEAD", "homeserver/UPSTREAM-EDITS.yaml"), LEDGER)
+        with self.assertRaises(RuntimeError):
+            cue.read_ledger("HEAD", "missing.yaml")
 
     def test_deleted_listed_file_fails(self):
         self.write("README.md", "<!-- fork -->\n")
