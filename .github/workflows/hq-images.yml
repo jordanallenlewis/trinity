@@ -21,12 +21,21 @@ concurrency:
 
 jobs:
   gate:
-    name: gate (frontend build, backend syntax)
+    name: gate (frontend build, backend syntax, upstream edits)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           submodules: false
+      - name: Upstream edit check
+        run: |
+          set -euo pipefail
+          ver="$(cat VERSION)"
+          case "$ver" in [0-9]*) ;; *) echo "odd VERSION '$ver'"; exit 1;; esac
+          git fetch --no-tags https://github.com/Abilityai/trinity.git \
+            "refs/tags/v$ver:refs/tags/upstream-v$ver"
+          python3 homeserver/ci/check-upstream-edits.py
       - uses: actions/setup-node@v4
         with:
           node-version: 22

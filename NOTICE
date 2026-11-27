@@ -5,10 +5,9 @@ This product includes software developed at
 Ability AI (https://www.ability.ai/).
 
 Determinity
-This product is a modified version of Trinity. The modifications (the
-homeserver/ folder, the hq-* and determinity-* workflows, the
-docs/assets/determinity-* images, the upstream files listed in
-homeserver/UPSTREAM-EDITS.yaml, and the upstream workflows that file holds
-at the fork's own copy) are licensed under the Apache License,
-Version 2.0. Trinity itself is developed by Ability AI
-(https://www.ability.ai/) and is credited above.
+This product is a modified version of Trinity. The modifications are the
+fork's own files (the homeserver/ folder, the hq-* and determinity-*
+workflows and the docs/assets/determinity-* images) and its changes to the
+upstream files listed in homeserver/UPSTREAM-EDITS.yaml. They are licensed
+under the Apache License, Version 2.0. Trinity itself is developed by
+Ability AI (https://www.ability.ai/) and is credited above.

@@ -25,12 +25,24 @@ held:
 
 edits:
   - path: README.md
+    kind: fork
     marker: "<!-- fork -->"
+    removes: 0
     reason: Fork section.
   - path: NOTICE
+    kind: carried
     marker: 'fork notice'
+    removes: 0
     reason: Added lines.
 """
+
+
+README_FORK = "<!-- fork -->\nupstream readme\n"
+NOTICE_FORK = "upstream notice\nfork notice\n"
+
+
+def edit(path, marker="fork marker", kind="fork", removes="0"):
+    return f"  - path: {path}\n    kind: {kind}\n    marker: {marker}\n    removes: {removes}\n    reason: r\n"
 
 
 def _git_config(key, fallback):
@@ -57,25 +69,52 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(owned, ["homeserver/*", ".github/workflows/hq-*.yml"])
         self.assertEqual(held, [".github/workflows/*"])
         self.assertEqual([e["path"] for e in edits], ["README.md", "NOTICE"])
-        self.assertEqual(edits[0]["marker"], "<!-- fork -->")
-        self.assertEqual(edits[1]["marker"], "fork notice")
+        self.assertEqual(edits[0]["marker"], ["<!-- fork -->"])
+        self.assertEqual(edits[1]["marker"], ["fork notice"])
+        self.assertEqual(edits[0]["kind"], "fork")
+        self.assertEqual(edits[1]["removes"], 0)
 
     def test_rejects_unknown_key(self):
         with self.assertRaises(cue.LedgerError):
-            cue.parse_ledger("edits:\n  - path: a\n    mark: b\n    reason: c\n")
+            cue.parse_ledger("edits:\n" + edit("a").replace("marker:", "mark:"))
 
     def test_rejects_missing_marker(self):
         with self.assertRaises(cue.LedgerError):
-            cue.parse_ledger("edits:\n  - path: a\n    reason: c\n")
+            cue.parse_ledger("edits:\n  - path: a\n    kind: fork\n    removes: 0\n    reason: c\n")
 
     def test_rejects_duplicate_path(self):
-        text = "edits:\n" + "  - path: a\n    marker: m\n    reason: r\n" * 2
+        text = "edits:\n" + edit("a") * 2
         with self.assertRaises(cue.LedgerError):
             cue.parse_ledger(text)
 
     def test_rejects_unknown_section(self):
         with self.assertRaises(cue.LedgerError):
             cue.parse_ledger("files:\n  - a\n")
+
+    def test_rejects_weak_entries(self):
+        bad = [
+            "edits:\n" + edit("a", marker="' '"),                       # one space
+            "edits:\n" + edit("a", marker="short"),                     # under 8
+            "edits:\n" + edit("a", kind="maybe"),
+            "edits:\n" + edit("a").replace("    kind: fork\n", ""),
+            "edits:\n" + edit("a").replace("    removes: 0\n", ""),
+            "edits:\n" + edit("a", removes="some"),
+            "edits:\n  - path: a\n    kind: fork\n    sha256: abc\n    reason: r\n",
+            "owned:\n  - '*'\n",
+            "owned:\n  - '**/x'\n",
+            "held:\n  - '*.yml'\n",
+            "owned:\n  - /abs/*\n",
+        ]
+        for text in bad:
+            with self.subTest(text=text), self.assertRaises(cue.LedgerError):
+                cue.parse_ledger(text)
+
+    def test_repeated_markers_and_sha256(self):
+        text = ("edits:\n" + edit("a") + "    marker: second marker\n"
+                "  - path: logo.png\n    kind: fork\n    sha256: " + "0" * 64 + "\n    reason: r\n")
+        _, _, edits = cue.parse_ledger(text)
+        self.assertEqual(edits[0]["marker"], ["fork marker", "second marker"])
+        self.assertEqual(edits[1]["sha256"], "0" * 64)
 
 
 class CheckTests(unittest.TestCase):
@@ -121,8 +160,8 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(notes, [])
 
     def test_unlisted_upstream_edit_fails(self):
-        self.write("README.md", "<!-- fork -->\n")
-        self.write("NOTICE", "fork notice\n")
+        self.write("README.md", README_FORK)
+        self.write("NOTICE", NOTICE_FORK)
         self.write("src/app.py", "print(2)\n")
         self.commit()
         problems, _ = self.run_check()
@@ -130,8 +169,8 @@ class CheckTests(unittest.TestCase):
         self.assertIn("src/app.py", problems[0])
 
     def test_unlisted_new_file_outside_owned_fails(self):
-        self.write("README.md", "<!-- fork -->\n")
-        self.write("NOTICE", "fork notice\n")
+        self.write("README.md", README_FORK)
+        self.write("NOTICE", NOTICE_FORK)
         self.write("src/new.py", "x\n")
         self.write(".github/other.yml", "on: push\n")
         self.commit()
@@ -140,8 +179,8 @@ class CheckTests(unittest.TestCase):
                          [".github/other.yml", "src/new.py"])
 
     def test_lost_marker_fails(self):
-        self.write("README.md", "someone took upstream's side and lost the section\n")
-        self.write("NOTICE", "fork notice\n")
+        self.write("README.md", "upstream readme\nsomeone kept the line but lost the section\n")
+        self.write("NOTICE", NOTICE_FORK)
         self.commit()
         problems, _ = self.run_check()
         self.assertEqual(len(problems), 1)
@@ -152,7 +191,7 @@ class CheckTests(unittest.TestCase):
         self.write("NOTICE", "upstream notice\nfork notice\n")
         sh(self.d, "git", "commit", "-qam", "upstream ships it")
         sh(self.d, "git", "tag", "v1.0.1")
-        self.write("README.md", "<!-- fork -->\n")
+        self.write("README.md", README_FORK)
         self.commit()  # NOTICE matches upstream again, marker included
         problems, notes = self.run_check(base="v1.0.1")
         self.assertEqual(problems, [])
@@ -164,7 +203,7 @@ class CheckTests(unittest.TestCase):
     def test_dropped_edit_fails(self):
         # A conflict resolved by taking upstream's file wholesale: the file
         # matches the release, and the release has no marker.
-        self.write("README.md", "<!-- fork -->\n")
+        self.write("README.md", README_FORK)
         self.commit()  # NOTICE is upstream's, without "fork notice"
         problems, notes = self.run_check()
         self.assertEqual(notes, [])
@@ -187,8 +226,8 @@ class CheckTests(unittest.TestCase):
         sh(self.d, "git", "commit", "-qm", "upstream workflow")
         sh(self.d, "git", "tag", "-f", "v1.0.0")
         sh(self.d, "git", "checkout", "-q", "-b", "fork")
-        self.write("README.md", "<!-- fork -->\n")
-        self.write("NOTICE", "fork notice\n")
+        self.write("README.md", README_FORK)
+        self.write("NOTICE", NOTICE_FORK)
         self.write(".github/workflows/hq-images.yml", "on: push\n")
         self.commit()
         sh(self.d, "git", "checkout", "-q", "main")
@@ -205,18 +244,183 @@ class CheckTests(unittest.TestCase):
         sh(self.d, "git", "commit", "-qm", "merge")
         problems, notes = self.run_check(base="v1.0.1")
         self.assertEqual(problems, [])
-        self.assertEqual(notes, ["2 held path(s) differ from v1.0.1 and are not checked"])
+        self.assertEqual(notes, ["2 held path(s) differ from v1.0.1 only as the sync allows: "
+                                 ".github/workflows/brand-new.yml, .github/workflows/frontend-build.yml"])
 
-    def test_listed_and_held_fails(self):
-        _, held, edits = cue.parse_ledger(LEDGER + "  - path: .github/workflows/ci.yml\n"
-                                          "    marker: m\n    reason: r\n")
-        self.write("README.md", "<!-- fork -->\n")
-        self.write("NOTICE", "fork notice\n")
-        self.write(".github/workflows/ci.yml", "m\n")
+    def _workflow_fork(self):
+        """Upstream v1.0.0 has two workflows; the fork is a clean fork of it."""
+        self.write(".github/workflows/alembic-head-watch.yml", "v1\n")
+        self.write(".github/workflows/codeql.yml", "v1\n")
+        sh(self.d, "git", "add", "-A")
+        sh(self.d, "git", "commit", "-qm", "upstream workflows")
+        sh(self.d, "git", "tag", "-f", "v1.0.0")
+        self.write("README.md", README_FORK)
+        self.write("NOTICE", NOTICE_FORK)
+
+    def test_new_unowned_workflow_fails(self):
+        self._workflow_fork()
+        self.write(".github/workflows/deploy.yml", "on: push\n")
         self.commit()
-        problems, _ = cue.check("v1.0.0", "HEAD", self.owned, held, edits)
+        problems, notes = self.run_check()
+        self.assertEqual(notes, [])
         self.assertEqual(len(problems), 1)
-        self.assertIn("held path", problems[0])
+        self.assertIn(".github/workflows/deploy.yml: held path differs from every upstream version", problems[0])
+
+    def test_hand_edit_of_held_workflow_fails(self):
+        self._workflow_fork()
+        self.write(".github/workflows/alembic-head-watch.yml", "v1 plus a fork step\n")
+        self.commit()
+        problems, _ = self.run_check()
+        self.assertEqual(len(problems), 1)
+        self.assertIn("alembic-head-watch.yml: held path differs from every upstream version", problems[0])
+
+    def test_fork_deleting_held_workflow_fails(self):
+        self._workflow_fork()
+        os.remove(os.path.join(self.d, ".github/workflows/codeql.yml"))
+        self.commit()
+        problems, _ = self.run_check()
+        self.assertEqual(len(problems), 1)
+        self.assertIn("codeql.yml: held path deleted by the fork", problems[0])
+
+    def test_listed_owned_or_held_path_fails_even_unchanged(self):
+        # An entry for an owned path always fails; one for an unchanged held
+        # path fails as a dropped edit instead of passing silently.
+        self._workflow_fork()
+        self.commit()
+        _, held, edits = cue.parse_ledger(LEDGER + edit(".github/workflows/codeql.yml")
+                                          + edit("homeserver/x.py"))
+        problems, _ = cue.check("v1.0.0", "HEAD", self.owned, held, edits)
+        self.assertEqual(sorted(problems), [
+            ".github/workflows/codeql.yml: matches v1.0.0 again; the fork's edit was dropped",
+            "homeserver/x.py: listed in edits but also matches an owned path"])
+
+    def test_listed_file_missing_everywhere(self):
+        _, _, edits = cue.parse_ledger(LEDGER + edit("docs/gone.md"))
+        self.write("README.md", README_FORK)
+        self.write("NOTICE", NOTICE_FORK)
+        self.commit()
+        problems, _ = cue.check("v1.0.0", "HEAD", self.owned, self.held, edits)
+        self.assertEqual(problems, ["docs/gone.md: listed but not in HEAD"])
+
+    def test_truncated_upstream_content_fails(self):
+        # The marker survives, but the fork's copy drops upstream's lines.
+        self.write("README.md", "<!-- fork -->\n")
+        self.write("NOTICE", NOTICE_FORK)
+        self.commit()
+        problems, _ = self.run_check()
+        self.assertEqual(problems, ["README.md: removes 1 upstream line(s), the ledger allows 0"])
+
+    def test_every_marker_is_required(self):
+        _, _, edits = cue.parse_ledger(LEDGER.replace('marker: "<!-- fork -->"\n',
+                                                      'marker: "<!-- fork -->"\n    marker: "<!-- fork end -->"\n'))
+        self.write("README.md", README_FORK)
+        self.write("NOTICE", NOTICE_FORK)
+        self.commit()
+        problems, _ = cue.check("v1.0.0", "HEAD", self.owned, self.held, edits)
+        self.assertEqual(problems, ["README.md: marker not found ('<!-- fork end -->')"])
+
+    def test_fork_marker_present_upstream_fails(self):
+        _, _, edits = cue.parse_ledger(LEDGER.replace('"<!-- fork -->"', '"upstream readme"'))
+        self.write("README.md", README_FORK)
+        self.write("NOTICE", NOTICE_FORK)
+        self.commit()
+        problems, _ = cue.check("v1.0.0", "HEAD", self.owned, self.held, edits)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("is also in v1.0.0", problems[0])
+
+    def test_fork_edit_dropped_fails_even_if_release_has_marker(self):
+        # A fork edit is permanent: matching the release is never "stale".
+        _, _, edits = cue.parse_ledger(LEDGER.replace('"<!-- fork -->"', '"upstream readme"'))
+        self.write("NOTICE", NOTICE_FORK)
+        self.commit()
+        problems, notes = cue.check("v1.0.0", "HEAD", self.owned, self.held, edits)
+        self.assertEqual(notes, [])
+        self.assertEqual(problems, ["README.md: matches v1.0.0 again; the fork's edit was dropped"])
+
+    def test_carried_fix_in_release_but_file_differs_is_a_note(self):
+        self.write("NOTICE", "upstream notice\nfork notice\nupstream's wording\n")
+        sh(self.d, "git", "commit", "-qam", "upstream ships it, differently")
+        sh(self.d, "git", "tag", "v1.0.1")
+        self.write("README.md", README_FORK)
+        self.write("NOTICE", "upstream notice\nfork notice\nupstream's wording\nfork extra\n")
+        self.commit()
+        problems, notes = self.run_check(base="v1.0.1")
+        self.assertEqual(problems, [])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("NOTICE: v1.0.1 has the carried fix's markers", notes[0])
+
+    def test_binary_files(self):
+        with open(os.path.join(self.d, "logo.png"), "wb") as f:
+            f.write(b"\x89PNG upstream")
+        sh(self.d, "git", "add", "-A")
+        sh(self.d, "git", "commit", "-qm", "upstream logo")
+        sh(self.d, "git", "tag", "-f", "v1.0.0")
+        self.write("README.md", README_FORK)
+        self.write("NOTICE", NOTICE_FORK)
+        data = b"\x89PNG fork \xff\xfe"
+        with open(os.path.join(self.d, "logo.png"), "wb") as f:
+            f.write(data)
+        self.commit()
+        import hashlib
+        good = hashlib.sha256(data).hexdigest()
+        for digest, expect in ((good, []), ("1" * 64, ["logo.png: sha256 is"])):
+            _, _, edits = cue.parse_ledger(LEDGER + "  - path: logo.png\n    kind: fork\n"
+                                           f"    sha256: {digest}\n    reason: r\n")
+            problems, _ = cue.check("v1.0.0", "HEAD", self.owned, self.held, edits)
+            self.assertEqual([p[:len(e)] for p, e in zip(problems, expect)], expect)
+            self.assertEqual(len(problems), len(expect))
+        # Listed with a marker: a problem, not a traceback.
+        _, _, edits = cue.parse_ledger(LEDGER + edit("logo.png"))
+        problems, _ = cue.check("v1.0.0", "HEAD", self.owned, self.held, edits)
+        self.assertEqual(problems, ["logo.png: not UTF-8 text; list it with sha256 instead of marker"])
+
+    def test_owned_glob_matching_upstream_file_fails(self):
+        self.write("README.md", README_FORK)
+        self.write("NOTICE", NOTICE_FORK)
+        self.commit()
+        problems, _ = cue.check("v1.0.0", "HEAD", ["src/*"], self.held, self.edits)
+        self.assertEqual(problems, ["src/app.py: in v1.0.0 but matches an owned path; narrow the glob"])
+
+    def test_main_exit_codes_and_summary(self):
+        self.write("homeserver/UPSTREAM-EDITS.yaml", LEDGER)
+        self.write("README.md", README_FORK)
+        self.write("NOTICE", NOTICE_FORK)
+        self.commit()
+        summary = os.path.join(self.d, "summary.md")
+        old = os.environ.get("GITHUB_STEP_SUMMARY")
+        os.environ["GITHUB_STEP_SUMMARY"] = summary
+        try:
+            with open(os.devnull, "w") as null:
+                import contextlib
+                with contextlib.redirect_stdout(null), contextlib.redirect_stderr(null):
+                    self.assertEqual(cue.main(["--base", "v1.0.0"]), 0)
+                    self.write("src/app.py", "print(2)\n")
+                    self.commit()
+                    self.assertEqual(cue.main(["--base", "v1.0.0"]), 1)
+                    self.assertEqual(cue.main(["--base", "v1.0.0", "--ledger", "missing.yaml"]), 2)
+                    self.write("homeserver/UPSTREAM-EDITS.yaml", "files:\n")
+                    self.commit()
+                    self.assertEqual(cue.main(["--base", "v1.0.0"]), 2)
+        finally:
+            if old is None:
+                del os.environ["GITHUB_STEP_SUMMARY"]
+            else:
+                os.environ["GITHUB_STEP_SUMMARY"] = old
+        with open(summary) as f:
+            text = f.read()
+        self.assertIn("error: src/app.py: differs from v1.0.0", text)
+        self.assertIn("missing.yaml not found", text)
+
+    def test_listed_held_path_is_checked_as_an_edit(self):
+        self._workflow_fork()
+        self.write(".github/workflows/codeql.yml", "v1\nfork marker\n")
+        self.commit()
+        _, held, edits = cue.parse_ledger(LEDGER + edit(".github/workflows/codeql.yml"))
+        self.assertEqual(cue.check("v1.0.0", "HEAD", self.owned, held, edits), ([], []))
+        _, held, edits = cue.parse_ledger(LEDGER + edit(".github/workflows/codeql.yml",
+                                                        marker="other marker"))
+        problems, _ = cue.check("v1.0.0", "HEAD", self.owned, held, edits)
+        self.assertEqual(problems, [".github/workflows/codeql.yml: marker not found ('other marker')"])
 
     def test_ledger_is_read_from_head(self):
         self.write("homeserver/UPSTREAM-EDITS.yaml", LEDGER)
@@ -227,7 +431,7 @@ class CheckTests(unittest.TestCase):
             cue.read_ledger("HEAD", "missing.yaml")
 
     def test_deleted_listed_file_fails(self):
-        self.write("README.md", "<!-- fork -->\n")
+        self.write("README.md", README_FORK)
         os.remove(os.path.join(self.d, "NOTICE"))
         self.commit()
         problems, _ = self.run_check()
