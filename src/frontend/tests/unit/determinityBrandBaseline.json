@@ -1,0 +1,241 @@
+{
+ "note": "Lines that say Trinity and are not changed to the brand name. Only a technical use of the word matches TECHNICAL in helpers/brandScan.js; everything else is here with its reason. Delete an entry when its line is changed; an entry that matches no line fails the guard.",
+ "entries": [
+  {
+   "file": "brand/brand.js",
+   "line": "tagline: 'A home-server layer for Trinity',",
+   "reason": "The tagline credits the upstream project by name; the credit is meant to be there."
+  },
+  {
+   "file": "components/A2aPanel.vue",
+   "line": "<strong>email or username</strong> for Trinity accounts on this instance, or",
+   "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
+  },
+  {
+   "file": "components/AgentMcpKeyPanel.vue",
+   "line": "shadow_entry: 'A second Trinity entry exists under a different name',",
+   "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
+  },
+  {
+   "file": "components/AgentMcpKeyPanel.vue",
+   "line": "unknown_key: 'The container’s key is not known to Trinity',",
+   "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
+  },
+  {
+   "file": "components/BindRepoPanel.vue",
+   "line": "'The request timed out and Trinity could not be reached to check the ' +",
+   "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
+  },
+  {
+   "file": "components/BindRepoPanel.vue",
+   "line": "? `The request timed out and the binding is only partly applied: Trinity has ` +",
+   "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
+  },
+  {
+   "file": "components/BindRepoPanel.vue",
+   "line": "Trinity creates it if it doesn't exist; an existing repository must be empty.",
+   "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
+  },
+  {
+   "file": "components/CredentialSetupChecklist.vue",
+   "line": "return \"Trinity could not read this agent's workspace. Status is unknown.\"",
+   "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
+  },
+  {
+   "file": "components/CredentialSetupChecklist.vue",
+   "line": "return 'The agent is stopped, so Trinity cannot tell which credentials are set. Requirements below come from the template catalog.'",
+   "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
+  },
+  {
+   "file": "components/CredentialsPanel.vue",
+   "line": "const lines = ['# Credential file - managed by Trinity', '']",
+   "reason": "Header line written into the credential file on the agent; file content, not page text."
+  },
+  {
+   "file": "components/CrossModelValidationPanel.vue",
+   "line": "The referee is called directly by Trinity with only the task and the output — it gets no",
+   "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
+  },
+  {
+   "file": "components/GitConflictModal.vue",
+   "line": "body: ['Git returned an error that Trinity does not yet classify.'],",
+   "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
+  },
+  {
+   "file": "components/HelpChatWidget.vue",
+   "line": "🔒 This feedback is sent <strong>privately</strong> to the Trinity team — it is not posted publicly. Review before sending.",
+   "reason": "Feedback goes to the upstream project's team; the sentence names who receives it."
+  },
+  {
+   "file": "components/MetricDeclarationModal.vue",
+   "line": "help=\"For people reading the tile. Trinity doesn't use it to record anything.\"",
+   "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
+  },
+  {
+   "file": "components/NeverminedSpendingPanel.vue",
+   "line": "const detail = [COPY.mandateExists, wait ? `Nevermined asked Trinity to wait ${wait} s.` : '']",
+   "reason": "Payment settings copy for an administrator; describes the platform software talking to a payment provider."
+  },
+  {
+   "file": "components/NeverminedSpendingPanel.vue",
+   "line": "detail: wait ? `Nevermined asked Trinity to wait ${wait} s before trying again.` : '',",
+   "reason": "Payment settings copy for an administrator; describes the platform software talking to a payment provider.",
+   "count": 2
+  },
+  {
+   "file": "components/TelegramChannelPanel.vue",
+   "line": "Telegram delivers messages to Trinity over the internet, so Trinity needs a public HTTPS address.",
+   "reason": "Channel setup copy for an administrator; describes the platform server Telegram calls."
+  },
+  {
+   "file": "components/TelegramChannelPanel.vue",
+   "line": "Trinity's Public URL is set, but Telegram has not accepted this bot's webhook. Check that the Public URL is reachable from the internet over HTTPS, then press Verify to retry.",
+   "reason": "Channel setup copy for an administrator; describes the platform server Telegram calls."
+  },
+  {
+   "file": "components/TerminalPanelContent.vue",
+   "line": "<p class=\"text-xs text-gray-500\">Claude uses Trinity's configured Anthropic API key</p>",
+   "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
+  },
+  {
+   "file": "components/agent-settings/IntegrationsPane.vue",
+   "line": "<SettingsSection title=\"Programmatic access\" description=\"How MCP clients reach this agent, and the key the agent uses to call Trinity.\">",
+   "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
+  },
+  {
+   "file": "components/onboarding/telemetryConsent.js",
+   "line": "title: 'Help improve Trinity',",
+   "reason": "Usage-sharing consent; the default receiver is the upstream project's intake (TELEMETRY_SHARING_URL in src/backend/config.py), so the title names who it helps."
+  },
+  {
+   "file": "components/portal/PortalCredentialField.vue",
+   "line": "destination_key_missing: \"The agent that asked doesn't hold a key to that Trinity yet, so nothing was stored. Once it does, send the value again.\",",
+   "reason": "Names the other Trinity instance the agent runs on (a peer), as the sentence before it does."
+  },
+  {
+   "file": "components/settings/BackupStatusPanel.vue",
+   "line": "This backend does not report backup status. Update Trinity to see it here.",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "components/settings/BackupStatusPanel.vue",
+   "line": "Trinity copies its own database to a recovery point automatically. Read-only status.",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "components/settings/OperatorIntakePanel.vue",
+   "line": "<input v-model.trim=\"form.use_case\" type=\"text\" maxlength=\"500\" placeholder=\"What you plan to run on Trinity\" :class=\"[SETTINGS_TEXT_INPUT_CLASS, 'mt-1 w-full']\" />",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "components/settings/OperatorIntakePanel.vue",
+   "line": "random installation id and the running Trinity version. No agent content,",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "components/settings/SubscriptionsPanel.vue",
+   "line": "Trinity checks in the background whether or not anyone is watching &mdash; to keep this page current, to notice a",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "components/settings/TemplateRegistryPanel.vue",
+   "line": "? `${copy} Trinity is still serving the last copy it read successfully.`",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "components/settings/TemplateRegistryPanel.vue",
+   "line": "Where Trinity reads its list of GitHub starter templates from. If it can't be",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "components/settings/TemplateRegistryPanel.vue",
+   "line": "encoding_refused: 'The registry host returned a compressed response. Trinity reads this document uncompressed so the size cap applies to what actually arrives — serve it without Content-Encoding.',",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "components/settings/TemplateRegistryPanel.vue",
+   "line": "too_large: 'The registry document is larger than Trinity will read. It is capped at 256 KiB.',",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "components/settings/TemplateRegistryPanel.vue",
+   "line": "unreachable: \"Trinity couldn't connect to the registry host. Check the URL and this machine's outbound network access.\",",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "components/settings/TemplateRegistryPanel.vue",
+   "line": "unsupported_version: 'The registry declares a schema version this Trinity does not understand. Upgrade Trinity, or serve a version 1 document.',",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "utils/neverminedSpending.js",
+   "line": "\"The Nevermined widget key's allowed origins do not include this Trinity address.\",",
+   "reason": "Payment settings copy for an administrator; describes the platform software talking to a payment provider."
+  },
+  {
+   "file": "utils/neverminedSpending.js",
+   "line": "'Nevermined changed its card form and this version of Trinity does not recognise it yet.',",
+   "reason": "Payment settings copy for an administrator; describes the platform software talking to a payment provider."
+  },
+  {
+   "file": "utils/neverminedSpending.js",
+   "line": "'What this agent can buy from outside services through a card mandate. Nevermined holds the card and the mandate; Trinity records only the mandate id.',",
+   "reason": "Payment settings copy for an administrator; describes the platform software talking to a payment provider."
+  },
+  {
+   "file": "utils/neverminedSpending.js",
+   "line": "badIds: 'Nevermined returned ids Trinity could not use. Nothing was bound.',",
+   "reason": "Payment settings copy for an administrator; describes the platform software talking to a payment provider."
+  },
+  {
+   "file": "utils/neverminedSpending.js",
+   "line": "fallbackNeverBooted: 'The Nevermined card form did not start inside Trinity.',",
+   "reason": "Payment settings copy for an administrator; describes the platform software talking to a payment provider."
+  },
+  {
+   "file": "utils/neverminedSpending.js",
+   "line": "invalidSession: \"Nevermined returned a session Trinity's widget could not use.\",",
+   "reason": "Payment settings copy for an administrator; describes the platform software talking to a payment provider."
+  },
+  {
+   "file": "utils/neverminedSpending.js",
+   "line": "notRunning: \"Start the agent first — Trinity writes the Nevermined mandate id into the agent's credential file.\",",
+   "reason": "Payment settings copy for an administrator; describes the platform software talking to a payment provider."
+  },
+  {
+   "file": "views/Settings.vue",
+   "line": "<a href=\"https://docs.ability.ai/guides/recommended-fleet-prompt\" target=\"_blank\" rel=\"noopener noreferrer\" data-testid=\"trinity-prompt-docs-link\" class=\"text-action-primary-600 dark:text-action-primary-400 hover:underline\">recommended Trinity prompt</a>",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "views/Settings.vue",
+   "line": "<h2 class=\"text-lg font-medium text-gray-900 dark:text-white\">Trinity Prompt</h2>",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "views/Settings.vue",
+   "line": "<li>It is added after Trinity's platform instructions, under a \"## Custom Instructions\" heading</li>",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "views/Settings.vue",
+   "line": "<li>The Trinity Prompt is read on every chat and task turn, so a saved change reaches running agents from the next turn — no restart</li>",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "views/Settings.vue",
+   "line": "How long Trinity keeps logs, executions, health checks, metric points, and soft-deleted agents/schedules.",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "views/Settings.vue",
+   "line": "No GitHub templates configured. Trinity ships no defaults — add an <span class=\"font-mono\">owner/repo</span> above to publish it to the Library.",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  },
+  {
+   "file": "views/Settings.vue",
+   "line": "System-wide configuration for the Trinity platform",
+   "reason": "Administrator settings copy about the platform software; an operator surface."
+  }
+ ]
+}

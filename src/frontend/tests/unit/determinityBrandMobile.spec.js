@@ -7,6 +7,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { readFileSync } from 'fs'
+import { fileURLToPath, URL as NodeURL } from 'url'
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: { tab: 'ops' } }),
@@ -67,5 +69,13 @@ describe('/m signed in', () => {
     const icon = document.head.querySelector('link[rel="apple-touch-icon"]')
     expect(icon.getAttribute('href')).toBe('/brand/determinity-icon-180.png')
     expect(document.head.innerHTML).not.toMatch(/trinity-mobile|apple-touch-icon-mobile/i)
+  })
+})
+
+describe('the /m service worker', () => {
+  it('keeps its cache under the Determinity name, not the old Trinity one', () => {
+    const sw = readFileSync(fileURLToPath(new NodeURL('../../public/mobile-sw.js', import.meta.url)), 'utf8')
+    expect(sw.split('\n')[0]).toBe("const CACHE_NAME = 'determinity-mobile-v1'")
+    expect(sw).not.toMatch(/trinity-mobile/i)
   })
 })

@@ -23,6 +23,7 @@ vi.mock('vue-router', () => ({
 
 import PublicChat from '../../src/views/PublicChat.vue'
 import { BRAND } from '@/brand/brand'
+import { expectMarksOnTheirGround } from './helpers/brandGround'
 
 let wrapper
 beforeEach(() => { localStorage.clear(); setActivePinia(createPinia()) })
@@ -36,6 +37,7 @@ describe('the public chat page', () => {
     const srcs = wrapper.findAll('img').map((i) => i.attributes('src') || '')
     expect(srcs).toEqual(expect.arrayContaining([BRAND.mark.light, BRAND.mark.dark]))
     expect(srcs.filter((s) => /trinity/i.test(s))).toEqual([])
+    expectMarksOnTheirGround(wrapper)
     expect(wrapper.html()).not.toContain('M5043 8108')
     const link = wrapper.find('[data-testid="powered-by-trinity"]')
     expect(link.exists()).toBe(true)

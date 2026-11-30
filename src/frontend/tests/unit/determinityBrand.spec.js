@@ -31,6 +31,7 @@ vi.mock('axios', () => {
 vi.mock('@/api', () => ({ default: { get: vi.fn(async () => ({ data: {} })), post: vi.fn(), put: vi.fn(), delete: vi.fn() } }))
 
 import { BRAND, poweredByShowsLogo } from '@/brand/brand'
+import { expectMarksOnTheirGround } from './helpers/brandGround'
 import PoweredByTrinity from '@/brand/PoweredByTrinity.vue'
 import NavBar from '@/components/NavBar.vue'
 import Login from '@/views/Login.vue'
@@ -60,6 +61,15 @@ function expectCredit(w) {
   expect(link.text()).toBe('Powered by Trinity')
   expect(link.attributes('href')).toBe('https://github.com/abilityai/trinity')
   expect(link.find('img').exists()).toBe(false)
+}
+
+// The credit is text: no class on it, or on any element above it in the bar,
+// hides it at some width (`hidden`, `lg:hidden`, `max-md:hidden`, `invisible`).
+function expectShownAtEveryWidth(el, root) {
+  for (let n = el; n && n !== root.parentElement; n = n.parentElement) {
+    const hiding = [...n.classList].filter((c) => /(^|:)(hidden|invisible)$/.test(c))
+    expect(hiding, `${n.tagName.toLowerCase()}.${[...n.classList].join('.')}`).toEqual([])
+  }
 }
 
 function imageSources(w) {
@@ -128,6 +138,7 @@ describe('the nav bar', () => {
     expect(srcs).toEqual(expect.arrayContaining([BRAND.mark.light, BRAND.mark.dark]))
     expectNoTrinityLogo(wrapper)
     expectCredit(wrapper)
+    expectShownAtEveryWidth(wrapper.find('[data-testid="powered-by-trinity"]').element, wrapper.element)
   })
 })
 
@@ -189,11 +200,13 @@ describe('the first-run setup rail', () => {
     expect(wrapper.text()).toContain(`Set up ${BRAND.name}`)
     expect(wrapper.text()).not.toContain('Set up Trinity')
     expectDeterminityMarks(wrapper)
+    expectMarksOnTheirGround(wrapper)
   })
 
   it('the constellation core shows the Determinity mark, not the Trinity logo', () => {
     wrapper = mount(FirstRunConstellation, { props: { lit: [1] } })
     expectDeterminityMarks(wrapper)
+    expectMarksOnTheirGround(wrapper)
   })
 
   it('the last step names the product Determinity', () => {

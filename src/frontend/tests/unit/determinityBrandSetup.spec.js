@@ -21,6 +21,7 @@ describe('the setup page', () => {
   it('welcomes the owner to Determinity, with the Determinity mark and the credit', () => {
     wrapper = mount(SetupPassword)
     expect(wrapper.find('h1').text()).toBe(`Welcome to ${BRAND.name}`)
+    expect(wrapper.find('.eyebrow').text()).toBe(`${BRAND.name} · First-time setup`)
     expect(wrapper.text()).toContain(`owner of this ${BRAND.name} instance`)
     const srcs = wrapper.findAll('img').map((i) => i.attributes('src') || '')
     expect(srcs).toContain(BRAND.mark.dark)
