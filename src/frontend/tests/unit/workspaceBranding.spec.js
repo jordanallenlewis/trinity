@@ -94,6 +94,33 @@ describe('ent#556 dark mode is correct', () => {
     expect(NAVBAR).toMatch(/BRAND\.mark\.light[\s\S]{0,240}?dark:hidden/)
     expect(NAVBAR).toMatch(/BRAND\.mark\.dark[\s\S]{0,240}?hidden dark:block/)
   })
+  // determinity:brand: upstream pinned each mark file to its own ground by
+  // name (`trinity-logo.svg` hides in dark, `trinity-logo-white.svg` shows only
+  // in dark). The fork's marks keep that rule: the file that shows on a light
+  // ground must be the dark-ink one, and the one that shows on a dark ground
+  // must be the light-ink one. Swapping the two imports in brand.js fails both.
+  it('ties each brand mark to its own ground', () => {
+    // Small assets are inlined as data URIs by the build, so the mark is
+    // judged by the ink of the artwork it resolves to, not by a file name.
+    const inkOfSvg = (svg) => {
+      const hex = svg.match(/stroke=["']#([0-9A-Fa-f]{6})/)[1]
+      const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const fileInk = (file) => inkOfSvg(readFileSync(fileURLToPath(new URL(`../../src/brand/assets/${file}`, import.meta.url)), 'utf8'))
+    const resolvedInk = (mark) => {
+      if (!mark.startsWith('data:')) return fileInk(mark.split('/').pop())
+      const body = mark.slice(mark.indexOf(',') + 1)
+      return inkOfSvg(mark.includes(';base64') ? Buffer.from(body, 'base64').toString('utf8') : decodeURIComponent(body))
+    }
+    expect(resolvedInk(FORK_BRAND.mark.light)).toBe(fileInk('determinity-mark-light.svg'))
+    expect(resolvedInk(FORK_BRAND.mark.dark)).toBe(fileInk('determinity-mark-dark.svg'))
+    expect(resolvedInk(FORK_BRAND.mark.light)).toBeLessThan(resolvedInk(FORK_BRAND.mark.dark))
+    const source = read('../../src/brand/brand.js')
+    expect(source).toMatch(/import markLight from '\.\/assets\/determinity-mark-light\.svg'/)
+    expect(source).toMatch(/import markDark from '\.\/assets\/determinity-mark-dark\.svg'/)
+    expect(source).toMatch(/light: markLight, dark: markDark/)
+  })
 })
 
 describe('ent#556 the mark is neither dead nor unlabelled', () => {

@@ -106,6 +106,7 @@ import {
   useClientPortalStore, PLATFORM_LOGIN_ROUTE, portalHttp, setPlatformSessionLostHandler,
 } from '@/stores/clientPortal'
 import { __setAuthed, __logout } from '@/stores/auth'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import { usePortalDraftsStore } from '@/stores/portalDrafts'
 import { draftStorageKey } from '@/components/portal/portalDrafts'
 import {
@@ -343,7 +344,7 @@ describe('signing out of the workspace signs out (#2258)', () => {
     // button ends it and says so. A client's ends only theirs.
     expect(signOutLabelFor(true)).toBe(SIGN_OUT_LABEL_PLATFORM)
     expect(signOutLabelFor(false)).toBe(SIGN_OUT_LABEL_CLIENT)
-    expect(SIGN_OUT_LABEL_PLATFORM).toMatch(/Trinity/)
+    expect(SIGN_OUT_LABEL_PLATFORM).toContain(BRAND.name)
     // Never "Leave" — that would promise navigation while leaving a live
     // credential in a browser the person just asked to leave.
     expect(SIGN_OUT_LABEL_PLATFORM).not.toMatch(/leave/i)

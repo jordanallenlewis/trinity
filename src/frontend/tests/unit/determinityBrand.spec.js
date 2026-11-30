@@ -36,10 +36,15 @@ import NavBar from '@/components/NavBar.vue'
 import Login from '@/views/Login.vue'
 import PortalBrand from '@/components/portal/PortalBrand.vue'
 import FirstRunRail from '@/components/onboarding/FirstRunRail.vue'
+import FirstRunConstellation from '@/components/onboarding/FirstRunConstellation.vue'
+import StepDone from '@/components/onboarding/steps/StepDone.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const raw = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
 const TRINITY_LOGO = /trinity-logo|trinity-mobile/i
+// The first path of the Trinity logo artwork. It is checked against rendered
+// markup (inline SVG), not only against file names.
+const TRINITY_LOGO_PATH = 'M5043 8108'
 const Blank = { template: '<div />' }
 
 let wrapper
@@ -59,6 +64,19 @@ function expectCredit(w) {
 
 function imageSources(w) {
   return w.findAll('img').map((i) => i.attributes('src') || '')
+}
+
+// What a Trinity logo would look like in rendered output: an image whose source
+// names a Trinity logo file, or inline SVG carrying the logo's path data.
+function expectNoTrinityLogo(w) {
+  expect(imageSources(w).filter((s) => TRINITY_LOGO.test(s))).toEqual([])
+  expect(w.html()).not.toContain(TRINITY_LOGO_PATH)
+  expect(w.html()).not.toMatch(TRINITY_LOGO)
+}
+
+function expectDeterminityMarks(w) {
+  expect(imageSources(w)).toEqual(expect.arrayContaining([BRAND.mark.light, BRAND.mark.dark]))
+  expectNoTrinityLogo(w)
 }
 
 describe('brand values', () => {
@@ -108,7 +126,7 @@ describe('the nav bar', () => {
     expect(wrapper.find('h1').text()).toBe('Determinity')
     const srcs = imageSources(wrapper)
     expect(srcs).toEqual(expect.arrayContaining([BRAND.mark.light, BRAND.mark.dark]))
-    expect(srcs.some((s) => TRINITY_LOGO.test(s))).toBe(false)
+    expectNoTrinityLogo(wrapper)
     expectCredit(wrapper)
   })
 })
@@ -122,6 +140,23 @@ describe('the sign-in page', () => {
     expect(wrapper.find('h2').text()).toBe('Determinity')
     expectCredit(wrapper)
   })
+
+  it('names Determinity in the Workspace hand-off line', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: Blank }, { path: '/login', component: Blank }] })
+    await router.push({ path: '/login', query: { email: 'member@example.com' } })
+    const auth = useAuthStore()
+    auth.modeDetected = true
+    auth.isLoading = false
+    auth.emailAuthEnabled = true
+    auth.emailCodeLoginEnabled = true
+    auth.fetchSsoProviders = vi.fn(async () => [])
+    wrapper = mount(Login, { global: { plugins: [router] } })
+    await flushPromises()
+    const line = wrapper.find('[data-testid="login-workspace-handoff"]')
+    expect(line.exists()).toBe(true)
+    expect(line.text()).toContain(`This email has a ${BRAND.name} account`)
+    expect(line.text()).not.toContain('Trinity')
+  })
 })
 
 describe('the Workspace corner', () => {
@@ -130,7 +165,7 @@ describe('the Workspace corner', () => {
     expect(wrapper.text()).toContain('Determinity Workspace')
     const srcs = imageSources(wrapper)
     expect(srcs).toEqual(expect.arrayContaining([BRAND.mark.light, BRAND.mark.dark]))
-    expect(srcs.some((s) => TRINITY_LOGO.test(s))).toBe(false)
+    expectNoTrinityLogo(wrapper)
   })
 })
 
@@ -148,23 +183,22 @@ describe('the page shell', () => {
   })
 })
 
-describe('the public chat and first-run pages', () => {
-  // @source-text-pin: both pages need a live backend to mount, so the check is
-  // that each one takes its name and mark from the brand config and carries no
-  // Trinity logo file.
-  it.each(['PublicChat', 'SetupPassword'])('%s reads the name and mark from the brand config', (name) => {
-    const src = raw(`../../src/views/${name}.vue`)
-    expect(src).toContain("from '@/brand/brand'")
-    expect(src).toContain('BRAND.name')
-    expect(src).toContain('BRAND.mark')
-    expect(src).not.toMatch(TRINITY_LOGO)
-  })
-})
-
 describe('the first-run setup rail', () => {
-  it('shows the Determinity name in its heading', () => {
+  it('shows the Determinity name and mark in its heading, and no Trinity logo', () => {
     wrapper = mount(FirstRunRail, { props: { steps: [], states: {} } })
     expect(wrapper.text()).toContain(`Set up ${BRAND.name}`)
     expect(wrapper.text()).not.toContain('Set up Trinity')
+    expectDeterminityMarks(wrapper)
+  })
+
+  it('the constellation core shows the Determinity mark, not the Trinity logo', () => {
+    wrapper = mount(FirstRunConstellation, { props: { lit: [1] } })
+    expectDeterminityMarks(wrapper)
+  })
+
+  it('the last step names the product Determinity', () => {
+    wrapper = mount(StepDone, { props: { steps: [], states: {}, lit: [] }, global: { stubs: { FirstRunStepHeader: true } } })
+    expect(wrapper.html()).toContain(`${BRAND.name} is set up`)
+    expect(wrapper.html()).not.toContain('Trinity is set up')
   })
 })

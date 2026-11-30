@@ -43,13 +43,14 @@ vi.mock('axios', () => {
   }
 })
 
+import { BRAND } from '@/brand/brand' // determinity:brand
 import { useAuthStore } from '@/stores/auth'
 import { useClientPortalStore } from '@/stores/clientPortal'
 import Portal from '@/views/Portal.vue'
 
 globalThis.ResizeObserver = globalThis.ResizeObserver || class { observe() {} unobserve() {} disconnect() {} }
 
-const COPY = 'Have a Trinity account? Sign in'
+const COPY = `Have a ${BRAND.name} account? Sign in`
 const LINK = '[data-testid="workspace-platform-login"]'
 const Blank = { template: '<div />' }
 const CodeInputStub = {

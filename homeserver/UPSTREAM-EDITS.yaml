@@ -48,7 +48,7 @@ owned:
   - .github/workflows/determinity-*.yml
   - src/frontend/src/brand/*
   - src/frontend/public/brand/*
-  - src/frontend/tests/unit/determinityBrand.spec.js
+  - src/frontend/tests/unit/determinityBrand*.spec.js
 
 held:
   - .github/workflows/*
@@ -158,8 +158,8 @@ edits:
     kind: fork
     marker: "determinity:brand"
     removes: 7
-    adds: 10
-    reason: Upstream's Workspace branding test, with the name and mark checks pointed at the brand config; the light/dark mark rules it checks are unchanged.
+    adds: 37
+    reason: Upstream's Workspace branding test, with the name and mark checks pointed at the brand config; the light/dark mark rules it checks are unchanged, and each mark file is tied to its own ground.
 
   - path: src/frontend/src/components/portal/PortalSidebar.vue
     kind: fork
@@ -258,3 +258,31 @@ edits:
     removes: 1
     adds: 2
     reason: The shared canvas sign-in link names the product from the brand config.
+
+  - path: src/frontend/tests/unit/portalVoiceDictation.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 2
+    adds: 3
+    reason: Upstream test for the voice error message, with the expected name read from the brand config.
+
+  - path: src/frontend/tests/unit/workspacePlatformLogin.mount.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: Upstream test for the platform sign-in line, with the expected name read from the brand config.
+
+  - path: src/frontend/tests/unit/workspaceSession.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: Upstream test for the sign-out label, with the expected name read from the brand config.
+
+  - path: src/frontend/raw-color-baseline.json
+    kind: fork
+    marker: "\"hardcoded_colors\": 124"
+    removes: 1
+    adds: 1
+    reason: The mobile page's hard-coded colour count drops from 130 to 124 after its logo drawing is replaced by the brand mark.
