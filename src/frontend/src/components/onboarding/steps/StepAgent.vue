@@ -21,7 +21,7 @@
       kicker="Agents"
       title="Your first agent"
       :lead="ctx.firstRun
-        ? 'Trinity runs agents. Here are three ways in — none of them commit you to anything.'
+        ? `${BRAND.name} runs agents. Here are three ways in — none of them commit you to anything.`
         : 'You already have an agent of your own. Make another any time — or skip this.'"
       :badge="ctx.firstRun ? 'Optional' : 'Done'"
       schematic="agent"
@@ -100,6 +100,7 @@
 
 <script setup>
 import { ref } from 'vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import { useNetworkStore } from '../../../stores/network'
 import { useProductTelemetryStore } from '../../../stores/productTelemetry'
 import BaseButton from '../../base/BaseButton.vue'

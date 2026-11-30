@@ -58,7 +58,7 @@ edits:
     kind: fork
     marker: "<!-- determinity:differences:end -->"
     removes: 0
-    adds: 80
+    adds: 84
     reason: The Determinity section at the top. Upstream's README follows it unchanged.
 
   - path: NOTICE
@@ -123,14 +123,14 @@ edits:
     kind: fork
     marker: "determinity:brand"
     removes: 3
-    adds: 4
+    adds: 6
     reason: Public chat header name and mark from the brand config.
 
   - path: src/frontend/src/views/SetupPassword.vue
     kind: fork
     marker: "determinity:brand"
     removes: 5
-    adds: 5
+    adds: 7
     reason: First-run setup page name and mark from the brand config.
 
   - path: src/frontend/src/components/portal/portalBrand.js
@@ -165,7 +165,7 @@ edits:
     kind: fork
     marker: "determinity:brand"
     removes: 1
-    adds: 2
+    adds: 4
     reason: The signed-in line in the Workspace sidebar uses the brand name.
 
   - path: src/frontend/src/components/portal/PortalMentionCard.vue
@@ -185,6 +185,76 @@ edits:
   - path: src/frontend/src/components/onboarding/FirstRunRail.vue
     kind: fork
     marker: "determinity:brand"
+    removes: 3
+    adds: 4
+    reason: The first-run setup rail's heading and mark use the brand name and mark.
+
+  - path: src/frontend/public/mobile-sw.js
+    kind: fork
+    marker: "determinity-mobile-v1"
+    removes: 1
+    adds: 1
+    reason: The mobile page cache is named for Determinity.
+
+  - path: src/frontend/src/components/PortalClientsPanel.vue
+    kind: fork
+    marker: "determinity:brand"
     removes: 1
     adds: 2
-    reason: The first-run setup rail's heading uses the brand name.
+    reason: The block prompt names the product from the brand config.
+
+  - path: src/frontend/src/components/onboarding/FirstRunConstellation.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 3
+    adds: 6
+    reason: The first-run constellation shows the Determinity mark.
+
+  - path: src/frontend/src/components/onboarding/steps/StepAgent.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The first-run agent step names the product from the brand config.
+
+  - path: src/frontend/src/components/onboarding/steps/StepDone.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The first-run last step names the product from the brand config.
+
+  - path: src/frontend/src/components/portal/portalUtils.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 3
+    adds: 4
+    reason: Sign-in and voice error messages name the product from the brand config.
+
+  - path: src/frontend/src/components/systems/ManifestPreview.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The system preview names the product from the brand config.
+
+  - path: src/frontend/src/views/MobileAdmin.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 12
+    adds: 11
+    reason: The mobile page shows the Determinity name, mark and icon, and the Powered by Trinity credit.
+
+  - path: src/frontend/src/views/Portal.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 4
+    adds: 8
+    reason: The Workspace sign-in screens name the product from the brand config and show the credit.
+
+  - path: src/frontend/src/views/SharedCanvas.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The shared canvas sign-in link names the product from the brand config.

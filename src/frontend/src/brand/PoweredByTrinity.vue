@@ -9,7 +9,7 @@
     target="_blank"
     rel="noopener"
     data-testid="powered-by-trinity"
-    class="inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-300 hover:underline"
+    class="inline-flex items-center gap-1 text-xs text-action-primary-600 dark:text-action-primary-400 hover:underline"
   >
     <img
       v-if="showsLogo"

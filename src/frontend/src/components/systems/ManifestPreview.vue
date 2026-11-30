@@ -228,7 +228,7 @@
       <ul class="mt-2 space-y-1 text-sm text-status-warning-800 dark:text-status-warning-200 list-disc list-inside">
         <li v-if="preview.prompt_updated">
           It <strong>replaces the platform-wide system prompt</strong> for
-          <strong>every agent on this Trinity instance</strong>, not only the ones created here.
+          <strong>every agent on this {{ BRAND.name }} instance</strong>, not only the ones created here.
         </li>
         <li v-if="enabledScheduleCount">
           It starts <strong>{{ enabledScheduleCount }} recurring schedule{{ enabledScheduleCount === 1 ? '' : 's' }}</strong>
@@ -270,6 +270,7 @@
  * Failure reasons are credential-sanitized server-side but not HTML-sanitized.
  */
 import { computed } from 'vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import { useEnterpriseStore } from '../../stores/enterprise'
 import { TEARDOWN_FEATURE_ID } from '../../stores/systems'
 

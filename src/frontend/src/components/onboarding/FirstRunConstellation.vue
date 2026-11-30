@@ -20,12 +20,15 @@
       ><i></i></div>
     </div>
     <div class="c-halo"></div>
-    <div class="c-core"><TrinityMark /></div>
+    <div class="c-core">
+      <img :src="BRAND.mark.light" alt="" aria-hidden="true" class="dark:hidden" />
+      <img :src="BRAND.mark.dark" alt="" aria-hidden="true" class="hidden dark:block" />
+    </div>
   </div>
 </template>
 
 <script setup>
-import TrinityMark from '../TrinityMark.vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
 
 // Which capability nodes are lit, 1-4, in registry order:
 // 1 secure · 2 email/keys · 3 claude · 4 sharing (`litNodes` in firstRunSteps.js).
@@ -45,7 +48,7 @@ defineProps({ lit: { type: Array, default: () => [] } })
               0 0 30px theme('colors.action-primary.500 / 40%');
   animation: c-core-pulse 4.2s ease-in-out infinite;
 }
-.c-core :deep(svg) { width: 30px; height: 30px; fill: currentColor; opacity: .92; }
+.c-core img { width: 30px; height: 30px; opacity: .92; }
 @keyframes c-core-pulse {
   0%, 100% { box-shadow: 0 0 0 1.25px theme('colors.action-primary.500 / 55%'),
                          0 0 24px theme('colors.action-primary.500 / 40%'); }

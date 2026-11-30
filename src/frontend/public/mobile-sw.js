@@ -1,4 +1,4 @@
-const CACHE_NAME = 'trinity-mobile-v1'
+const CACHE_NAME = 'determinity-mobile-v1'
 const STATIC_ASSETS = [
   '/m',
   '/mobile-manifest.json'

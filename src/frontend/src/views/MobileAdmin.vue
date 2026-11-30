@@ -4,15 +4,9 @@
     <div v-if="!authStore.isAuthenticated" class="login-screen">
       <div class="login-container">
         <div class="login-logo">
-          <svg viewBox="0 0 48 48" class="w-12 h-12 mx-auto mb-2">
-            <path d="M24 8 L36 16 L33 28 L15 28 L12 16 Z" fill="none" stroke="#818cf8" stroke-width="2" stroke-linejoin="round"/>
-            <circle cx="24" cy="17" r="3" fill="#818cf8"/>
-            <circle cx="17" cy="26" r="2" fill="#6366f1"/>
-            <circle cx="31" cy="26" r="2" fill="#6366f1"/>
-            <line x1="24" y1="17" x2="17" y2="26" stroke="#6366f1" stroke-width="1"/>
-            <line x1="24" y1="17" x2="31" y2="26" stroke="#6366f1" stroke-width="1"/>
-          </svg>
-          <h1 class="text-xl font-semibold text-white">Trinity Mobile</h1>
+          <img :src="BRAND.mark.dark" :alt="BRAND.mark.alt" class="w-12 h-12 mx-auto mb-2" />
+          <h1 class="text-xl font-semibold text-white">{{ BRAND.name }} Mobile</h1>
+          <p class="mt-1"><PoweredByTrinity class="!text-action-primary-400" /></p>
         </div>
         <form @submit.prevent="handleLogin" class="login-form">
           <input
@@ -36,7 +30,10 @@
     <div v-else class="app-container">
       <!-- Header -->
       <header class="app-header">
-        <h1 class="text-base font-semibold text-white truncate">Trinity</h1>
+        <div class="min-w-0 flex flex-col">
+          <h1 class="text-base font-semibold text-white truncate">{{ BRAND.name }}</h1>
+          <PoweredByTrinity class="!text-action-primary-400" />
+        </div>
         <div class="header-actions">
           <button @click="refreshCurrentTab" class="header-btn" :class="{ 'animate-spin': refreshing }">
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -681,6 +678,8 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, reactive, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
+import { BRAND } from '@/brand/brand' // determinity:brand
+import PoweredByTrinity from '@/brand/PoweredByTrinity.vue' // determinity:brand
 import { http } from '../utils/boundedHttp'
 import { useAuthStore } from '../stores/auth'
 import { useAgentsStore } from '../stores/agents'
@@ -1552,7 +1551,7 @@ function setupPWA() {
   const metaTags = [
     { name: 'apple-mobile-web-app-capable', content: 'yes' },
     { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
-    { name: 'apple-mobile-web-app-title', content: 'Trinity' },
+    { name: 'apple-mobile-web-app-title', content: BRAND.name },
     { name: 'theme-color', content: '#111827' }
   ]
   metaTags.forEach(({ name, content }) => {
@@ -1566,7 +1565,7 @@ function setupPWA() {
   // Apple touch icon
   const touchIcon = document.createElement('link')
   touchIcon.rel = 'apple-touch-icon'
-  touchIcon.href = '/icons/apple-touch-icon-mobile.png'
+  touchIcon.href = '/brand/determinity-icon-180.png'
   touchIcon.dataset.mobilePwa = 'true'
   document.head.appendChild(touchIcon)
 

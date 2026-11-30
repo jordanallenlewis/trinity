@@ -7,6 +7,7 @@
 // would close one.
 import { draftedLandingFor } from './portalDrafts'
 import { capCount } from '@/utils/tabTitle'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import { describeSkill } from '@/utils/skillDescription'
 
 // ent#621: the key map is the single declaration of every Workspace chord, so
@@ -826,7 +827,7 @@ export function deliveryFailureReason(err) {
   // A ClientPortalError always sends a string. Anything else is a framework
   // shape (a 422 validation list, {msg: ...}) — say something true rather than
   // rendering "[object Object]" at the user.
-  if (!err?.response) return "Couldn't reach Trinity — check your connection and try again."
+  if (!err?.response) return `Couldn't reach ${BRAND.name} — check your connection and try again.`
   if (err.response.status === 413) return 'That message or attachment is too large.'
   if (err.response.status === 429) return 'Too many messages just now — wait a moment and retry.'
   return `The message wasn't delivered (error ${err.response.status}).`
@@ -951,7 +952,7 @@ export function sidebarSettled({ resolved = false, asksLoaded = false, asksAbsen
   return resolved === true && (asksLoaded === true || asksAbsent === true || asksFailed === true)
 }
 
-export const SIGN_OUT_LABEL_PLATFORM = 'Sign out of Trinity'
+export const SIGN_OUT_LABEL_PLATFORM = `Sign out of ${BRAND.name}`
 export const SIGN_OUT_LABEL_CLIENT = 'Sign out'
 
 export function signOutLabelFor(isPlatformSession) {
@@ -1811,7 +1812,7 @@ export function recorderErrorMessage(err) {
 export function transcriptionErrorMessage(err) {
   const detail = err?.response?.data?.detail
   if (typeof detail === 'string' && detail.trim()) return detail.trim()
-  if (!err?.response) return "Couldn't reach Trinity to transcribe that — type your message instead."
+  if (!err?.response) return `Couldn't reach ${BRAND.name} to transcribe that — type your message instead.`
   if (err.response.status === 429) return 'Too many voice messages just now — wait a moment and try again.'
   if (err.response.status === 413) return 'That recording is too long.'
   if (err.response.status === 404) return 'Voice input is not set up on this workspace — type your message instead.'

@@ -38,7 +38,7 @@
             :to="{ path: '/login', query: { redirect: $route.fullPath } }"
             class="text-xs font-medium text-action-primary-600 hover:underline"
             data-testid="shared-canvas-signin-platform"
-          >Have a Trinity account? Sign in</router-link>
+          >Have a {{ BRAND.name }} account? Sign in</router-link>
         </div>
       </div>
 
@@ -98,6 +98,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import { useRoute } from 'vue-router'
 import api from '../api'
 import { portalHttp, useClientPortalStore } from '../stores/clientPortal'

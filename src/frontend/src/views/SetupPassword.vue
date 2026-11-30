@@ -20,6 +20,7 @@
         </div>
 
         <div class="eyebrow">{{ BRAND.name }} · First-time setup</div>
+        <div class="mb-2"><PoweredByTrinity class="!text-action-primary-400" /></div>
         <h1>Welcome to <span class="grad">{{ BRAND.name }}</span></h1>
         <p class="lede">The operating system for the AI-native company — open source, self-hosted, that you own. Let's create your admin account.</p>
         <div class="props">
@@ -189,6 +190,7 @@ import axios from 'axios'
 import { clearSetupCache, getSetupClaimRequired } from '../router'
 import { useAuthStore } from '../stores/auth'
 import { BRAND } from '@/brand/brand' // determinity:brand
+import PoweredByTrinity from '@/brand/PoweredByTrinity.vue' // determinity:brand
 
 const router = useRouter()
 const authStore = useAuthStore()

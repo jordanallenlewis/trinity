@@ -429,6 +429,7 @@
       <div class="min-w-0 flex-1">
         <div class="text-xs" :class="META_INK">{{ isPlatformSession ? `Signed in to ${BRAND.name}` : 'Signed in' }}</div>
         <div class="text-sm truncate" :title="clientEmail">{{ clientEmail }}</div>
+        <PoweredByTrinity class="mt-0.5" />
       </div>
       <!-- ent#621: the keys are only discoverable if something shows them, and
            a key chord cannot show itself. Mouse and touch reach the same list
@@ -465,6 +466,7 @@ import PortalKeyCap from './PortalKeyCap.vue'
 import ChatRow from './PortalChatRow.vue'
 import PortalBrand from './PortalBrand.vue'
 import { BRAND } from '@/brand/brand' // determinity:brand
+import PoweredByTrinity from '@/brand/PoweredByTrinity.vue' // determinity:brand
 import PortalInboxRow from './PortalInboxRow.vue'
 import PortalSkeleton from './PortalSkeleton.vue'
 import InlineError from '@/components/InlineError.vue'

@@ -13,7 +13,8 @@
            bg-gray-100 dark:bg-gray-750 px-4 pb-4 pt-5 max-sm:py-3"
   >
     <div class="mb-1 flex items-center gap-2.5">
-      <TrinityMark class="h-[26px] w-[26px] flex-none text-action-primary-600 dark:text-action-primary-500" />
+      <img :src="BRAND.mark.light" alt="" aria-hidden="true" class="h-[26px] w-[26px] flex-none dark:hidden" />
+      <img :src="BRAND.mark.dark" alt="" aria-hidden="true" class="h-[26px] w-[26px] flex-none hidden dark:block" />
       <span class="text-sm font-[550] text-gray-900 dark:text-gray-100">Set up {{ BRAND.name }}</span>
     </div>
 
@@ -100,7 +101,6 @@
 
 <script setup>
 import { computed } from 'vue'
-import TrinityMark from '../TrinityMark.vue'
 import { BRAND } from '@/brand/brand' // determinity:brand
 
 const props = defineProps({

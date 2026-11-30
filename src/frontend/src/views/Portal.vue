@@ -20,6 +20,7 @@
              platform route a client session cannot open. -->
         <div class="mb-6">
           <PortalBrand mark-size="h-7 w-7" text-size="text-lg" />
+          <PoweredByTrinity class="mt-1" />
         </div>
 
         <!-- #2261 — the store has set `sessionExpired` since ent#375 and nothing
@@ -45,7 +46,7 @@
           class="mb-5 rounded-md border border-gray-200 dark:border-gray-700 px-3 py-3"
         >
           <p class="text-sm text-gray-600 dark:text-gray-300">
-            You're signed in to Trinity as <span class="font-medium">{{ operatorEmail }}</span> in this browser.
+            You're signed in to {{ BRAND.name }} as <span class="font-medium">{{ operatorEmail }}</span> in this browser.
           </p>
           <button
             type="button"
@@ -106,7 +107,7 @@
              on both steps. Not while a platform session is held: the
              "Continue as" card above is the way back then. -->
         <p v-if="!authStore.isAuthenticated" :class="[HELP_CLASS, 'mt-6 text-center']">
-          Have a Trinity account?
+          Have a {{ BRAND.name }} account?
           <router-link
             :to="platformLoginLocation"
             data-testid="workspace-platform-login"
@@ -148,10 +149,11 @@
       <div class="w-full max-w-sm">
         <div class="mb-6">
           <PortalBrand mark-size="h-7 w-7" text-size="text-lg" />
+          <PoweredByTrinity class="mt-1" />
         </div>
         <h1 class="text-lg font-semibold">Add an email to use the Workspace</h1>
         <p class="mt-2 text-sm">
-          Your Trinity account has no email address, and the Workspace finds your agents —
+          Your {{ BRAND.name }} account has no email address, and the Workspace finds your agents —
           the ones you own and the ones shared with you — by email.
           Add one under Settings → General (Admin sign-in email), then reload this page.
         </p>
@@ -1002,6 +1004,8 @@ import { threadKey, shouldAutoFocusComposer } from '@/components/portal/portalDr
 import { safeStorage } from '@/utils/safeStorage'
 import PortalSidebar from '@/components/portal/PortalSidebar.vue'
 import PortalBrand from '@/components/portal/PortalBrand.vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
+import PoweredByTrinity from '@/brand/PoweredByTrinity.vue' // determinity:brand
 import PortalTerms from '@/components/portal/PortalTerms.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import PortalConversation from '@/components/portal/PortalConversation.vue'
@@ -1123,7 +1127,7 @@ const drafts = usePortalDraftsStore()
 const canContinueAsOperator = computed(
   () => store.platformFallbackSuppressed && authStore.isAuthenticated
 )
-const operatorEmail = computed(() => authStore.userEmail || 'your Trinity account')
+const operatorEmail = computed(() => authStore.userEmail || `your ${BRAND.name} account`)
 
 // trinity-enterprise#1082 — the stage's named state when the terms gate refused
 // the roster: a closed invitation says so, and the link goes exactly where the
