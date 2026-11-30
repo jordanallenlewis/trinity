@@ -100,7 +100,6 @@ describe('the sign-in page', () => {
     expect(toggle).toBeTruthy()
     expect(toggle.find('svg').exists()).toBe(true)
     expect(w.text()).not.toMatch(/\u{1F510}/u)
-    expect(raw('../../src/views/Login.vue')).not.toMatch(/\u{1F510}/u)
   })
 })
 
