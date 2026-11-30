@@ -12,6 +12,8 @@
  * the same words; the server re-checks because it is the boundary.
  */
 
+import { BRAND } from '@/brand/brand' // determinity:brand
+
 export const SETTINGS_PATH = 'Settings → Integrations'
 
 const DOCS_PAGE =
@@ -133,7 +135,7 @@ export const KEY_PROVIDERS = {
     enables: 'Lets agents clone private repositories and push their work to GitHub.',
     skipConsequence:
       'Without it, agents use public templates only and cannot push to GitHub.',
-    providerUrl: 'https://github.com/settings/tokens/new?scopes=repo&description=Trinity',
+    providerUrl: `https://github.com/settings/tokens/new?scopes=repo&description=${encodeURIComponent(BRAND.name)}`,
     providerLabel: 'Create a token',
     docsUrl: `${DOCS_PAGE}#github-access-token`,
   },

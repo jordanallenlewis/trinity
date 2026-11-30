@@ -43,6 +43,7 @@ vi.mock('axios', () => {
 
 import { useClientPortalStore } from '@/stores/clientPortal'
 import { useProjectsStore } from '@/stores/projects'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import ProjectPage from '@/components/portal/projects/ProjectPage.vue'
 import ProjectTasks from '@/components/portal/projects/ProjectTasks.vue'
 import ProjectLog from '@/components/portal/projects/ProjectLog.vue'
@@ -263,7 +264,7 @@ describe('ent#896 — the Steward card', () => {
     expect(card.textContent).toContain('scout')
     expect(byTestId('project-steward-sweep').textContent).toContain('No sweep recorded yet')
     expect(byTestId('project-steward-schedule').textContent).toContain('No sweep scheduled')
-    expect(card.textContent).toContain("Trinity doesn't run it")
+    expect(card.textContent).toContain(`${BRAND.name} doesn't run it`)
   })
 
   it('a sweep and a readable schedule show their times; a hidden one says scheduled without a time', async () => {

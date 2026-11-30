@@ -427,7 +427,7 @@
                        lines live in `onboarding/hardeningGuide.js`, so this
                        field and the first-run step cannot drift apart. -->
                   <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                    The externally-accessible URL of this Trinity instance (e.g. <code class="px-1 py-0.5 bg-gray-100 dark:bg-gray-700 rounded text-xs">https://your-domain.com</code>).
+                    The externally-accessible URL of this {{ BRAND.name }} instance (e.g. <code class="px-1 py-0.5 bg-gray-100 dark:bg-gray-700 rounded text-xs">https://your-domain.com</code>).
                     {{ DOMAIN_BENEFIT }}
                     It is the address Telegram, WhatsApp and VoIP call back on, the one Slack's
                     OAuth returns to, and the base for every shareable public link, workspace
@@ -2348,6 +2348,7 @@ Example:
 <script setup>
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import { useRole } from '../composables/useRole'
 import { useBuildInfo } from '../composables/useBuildInfo'
 import { useQueryTab } from '../composables/useQueryTab'

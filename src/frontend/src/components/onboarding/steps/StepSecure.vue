@@ -130,15 +130,15 @@
             <p class="mt-1 text-[12.5px] leading-[1.5] text-gray-500 dark:text-gray-400">
               Point your domain’s A record at this server, then save it as the
               <span class="text-gray-600 dark:text-gray-300">Public URL</span>
-              above (it also lives in Settings → General). Trinity does not issue certificates
+              above (it also lives in Settings → General). {{ BRAND.name }} does not issue certificates
               itself — the web server in front of it is configured to obtain one for the name
-              you save, the first time someone visits. After that Trinity hands out the name
+              you save, the first time someone visits. After that {{ BRAND.name }} hands out the name
               instead of the IP. Only the name you save is allowed, so nobody else can point a
               domain here and have certificates issued. Point the domain at this server before
               you save: the certificate is
               obtained on the first request that arrives for the name, so if the record is
               missing or points elsewhere, that request never gets here — the visitor sees a
-              certificate error, and Trinity, which is not part of that exchange, carries on
+              certificate error, and {{ BRAND.name }}, which is not part of that exchange, carries on
               showing the name as saved.
             </p>
           </div>
@@ -198,6 +198,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useSettingsStore } from '../../../stores/settings'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import BaseBadge from '../../base/BaseBadge.vue'
 import BaseButton from '../../base/BaseButton.vue'
 import BaseInput from '../../base/BaseInput.vue'

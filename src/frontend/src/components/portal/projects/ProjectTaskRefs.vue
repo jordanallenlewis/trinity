@@ -13,7 +13,7 @@
   <div data-testid="task-refs">
     <h3 class="text-xs font-semibold text-gray-500 dark:text-gray-400">GitHub issues and PRs</h3>
     <p v-if="!refs.length" class="mt-1 text-sm text-gray-500 dark:text-gray-400" data-testid="task-refs-empty">
-      Link the GitHub issue or PR this work happens in. Trinity only reads its title and state; a merged PR or a closed issue is evidence for the done claim, not a done.
+      Link the GitHub issue or PR this work happens in. {{ BRAND.name }} only reads its title and state; a merged PR or a closed issue is evidence for the done claim, not a done.
     </p>
     <ul v-else class="mt-1 divide-y divide-gray-100 dark:divide-gray-750 rounded-md border border-gray-200 dark:border-gray-750">
       <li v-for="r in refs" :key="r.id" class="flex items-center gap-2 px-3 py-2 text-sm" :data-testid="`task-ref-${r.id}`">
@@ -74,6 +74,7 @@ import { ref } from 'vue'
 import BaseBadge from '@/components/base/BaseBadge.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import BaseInput from '@/components/base/BaseInput.vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import { useProjectsStore } from '@/stores/projects'
 import { formatRelativeTime, formatLocalDateTime } from '@/utils/timestamps'
 import { REF_TEXT_MAX, projectErrorMessage, refBadge, refHref, refLabel } from './projectsUtils'

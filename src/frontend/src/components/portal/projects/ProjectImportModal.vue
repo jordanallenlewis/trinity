@@ -70,7 +70,7 @@
           </p>
           <p v-if="result.truncated">Only the first 100 sub-issues were imported.</p>
           <p v-if="result.skipped && result.skipped.length">
-            Left out, because Trinity can't read them: <span class="font-mono">{{ result.skipped.join(', ') }}</span>.
+            Left out, because {{ BRAND.name }} can't read them: <span class="font-mono">{{ result.skipped.join(', ') }}</span>.
           </p>
           <p v-if="result.unlinked && result.unlinked.length">
             Imported without a link to their issue: <span class="font-mono">{{ result.unlinked.join(', ') }}</span>.
@@ -84,7 +84,7 @@
       <form v-else class="space-y-3" data-testid="project-import-epic" @submit.prevent="doImportEpic">
         <p class="text-sm text-gray-600 dark:text-gray-300">
           The epic becomes the project and each of its sub-issues a task. It's a one-time copy: the tasks keep a link
-          to their issue, and nothing is written back to GitHub. Only sub-issues Trinity can read are imported.
+          to their issue, and nothing is written back to GitHub. Only sub-issues {{ BRAND.name }} can read are imported.
         </p>
         <BaseInput
           id="project-import-epic-ref"
@@ -114,6 +114,7 @@ import BaseBadge from '@/components/base/BaseBadge.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import BaseInput from '@/components/base/BaseInput.vue'
 import BaseModal from '@/components/base/BaseModal.vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import BaseSelect from '@/components/base/BaseSelect.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import LoadFailed from '@/components/LoadFailed.vue'

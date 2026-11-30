@@ -49,6 +49,8 @@ owned:
   - src/frontend/src/brand/*
   - src/frontend/public/brand/*
   - src/frontend/tests/unit/determinityBrand*.spec.js
+  - src/frontend/tests/unit/determinityBrand*.json
+  - src/frontend/tests/unit/helpers/brand*.js
 
 held:
   - .github/workflows/*
@@ -286,3 +288,108 @@ edits:
     removes: 1
     adds: 1
     reason: The mobile page's hard-coded colour count drops from 130 to 124 after its logo drawing is replaced by the brand mark.
+
+  - path: src/frontend/src/components/HelpChatWidget.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 2
+    adds: 3
+    reason: The help chat names the product from the brand config.
+
+  - path: src/frontend/src/components/onboarding/hardeningGuide.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 7
+    adds: 9
+    reason: The first-run secure step's posture text names the product from the brand config.
+
+  - path: src/frontend/src/components/onboarding/steps/StepSecure.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 3
+    adds: 4
+    reason: The first-run secure step names the product from the brand config.
+
+  - path: src/frontend/src/components/onboarding/steps/credentialSteps.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 3
+    reason: The suggested GitHub token name is the product name from the brand config.
+
+  - path: src/frontend/src/components/portal/portalMentions.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 3
+    reason: The tag note in the Workspace names the Inbox's product from the brand config.
+
+  - path: src/frontend/src/components/portal/projects/ProjectImportModal.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 2
+    adds: 3
+    reason: The Workspace project import names the product from the brand config.
+
+  - path: src/frontend/src/components/portal/projects/ProjectStewardCard.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 3
+    adds: 4
+    reason: The Workspace steward card names the product from the brand config.
+
+  - path: src/frontend/src/components/portal/projects/ProjectTaskRefs.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The Workspace task links note names the product from the brand config.
+
+  - path: src/frontend/src/components/portal/projects/projectsUtils.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 6
+    adds: 7
+    reason: The Workspace project messages name the product from the brand config.
+
+  - path: src/frontend/src/views/Library.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The Library page names the product from the brand config.
+
+  - path: src/frontend/src/views/Settings.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The Public URL help names the product from the brand config.
+
+  - path: src/frontend/tests/unit/hardeningGuide.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 3
+    adds: 4
+    reason: Upstream test for the secure step's text, with the expected name read from the brand config.
+
+  - path: src/frontend/tests/unit/workspaceProjectsEnt1169.mount.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: Upstream test for the steward card, with the expected name read from the brand config.
+
+  - path: src/frontend/tests/unit/workspaceProjectsEnt1236.mount.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 4
+    adds: 5
+    reason: Upstream test for the steward card, with the expected name read from the brand config.
+
+  - path: src/frontend/tests/unit/workspaceProjectsV4.mount.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: Upstream test for the steward card, with the expected name read from the brand config.

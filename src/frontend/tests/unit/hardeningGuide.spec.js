@@ -51,6 +51,7 @@ vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ authHeader: {} }) }))
 import axios from 'axios'
 import { useSessionsStore } from '@/stores/sessions'
 import { resetInFlight } from '@/utils/inflight'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import {
   HARDENING_GUIDE_DISMISSED_KEY,
   DOMAIN_BENEFIT,
@@ -281,7 +282,7 @@ describe('honest copy', () => {
     expect(text).toContain('unencrypted')
     expect(text).toMatch(/already terminates tls/)
     expect(text).toMatch(/stale address rather than an exposure/)
-    expect(text).toContain('trinity cannot tell which from here')
+    expect(text).toContain(`${BRAND.name.toLowerCase()} cannot tell which from here`)
     // Hedged or not, the remediation is the same, and it must still say so.
     expect(text).toContain('both steps below apply')
   })
@@ -377,7 +378,7 @@ describe('the two paths are complementary, not alternatives', () => {
     const prose = withoutComments(GUIDE_SFC).replace(/\s+/g, ' ')
     expect(prose).not.toMatch(/90-day certificate then replaces/)
     expect(prose).not.toMatch(/certificate then replaces|replaces the short-lived/)
-    expect(prose).toContain('Trinity does not issue certificates itself')
+    expect(prose).toContain('{{ BRAND.name }} does not issue certificates itself')
     // The ACTOR must still be named — the claim is that something else obtains
     // the certificate, not Trinity. "whatever terminates TLS in front of it" was
     // the old spelling and is now banned by the jargon rule below; "the web
@@ -459,7 +460,7 @@ describe('step one is finishable from the browser (#2380, on-demand TLS)', () =>
 
   it('says the certificate is obtained for the saved name, without claiming to do it', () => {
     const prose = withoutComments(GUIDE_SFC).replace(/\s+/g, ' ')
-    expect(prose).toContain('Trinity does not issue certificates itself')
+    expect(prose).toContain('{{ BRAND.name }} does not issue certificates itself')
     expect(prose).toMatch(/obtain one for the name you save/)
     // The allowlist IS the security model, and it answers the question an
     // operator would otherwise have to ask: can somebody else point a domain
