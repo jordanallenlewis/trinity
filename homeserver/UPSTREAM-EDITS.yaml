@@ -282,6 +282,13 @@ edits:
     adds: 2
     reason: Upstream test for the sign-out label, with the expected name read from the brand config.
 
+  - path: src/frontend/e2e/browser-tab-titles.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 7
+    adds: 8
+    reason: Upstream e2e test for the tab titles, with the expected titles starting with the Determinity name.
+
   - path: src/frontend/raw-color-baseline.json
     kind: fork
     marker: "\"hardcoded_colors\": 124"
