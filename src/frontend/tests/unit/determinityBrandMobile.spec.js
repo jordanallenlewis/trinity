@@ -67,7 +67,7 @@ describe('/m signed in', () => {
     const title = document.head.querySelector('meta[name="apple-mobile-web-app-title"]')
     expect(title.getAttribute('content')).toBe(BRAND.name)
     const icon = document.head.querySelector('link[rel="apple-touch-icon"]')
-    expect(icon.getAttribute('href')).toBe('/brand/determinity-icon-180.png')
+    expect(icon.getAttribute('href')).toBe('/icons/apple-touch-icon.png')
     expect(document.head.innerHTML).not.toMatch(/trinity-mobile|apple-touch-icon-mobile/i)
   })
 })

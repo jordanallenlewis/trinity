@@ -1,26 +1,32 @@
 {
-  "name": "Determinity Mobile",
+  "name": "Determinity",
   "short_name": "Determinity",
   "description": "Determinity agent management, powered by Trinity",
   "start_url": "/m",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "theme_color": "#111827",
-  "background_color": "#111827",
+  "theme_color": "#0A1417",
+  "background_color": "#0A1417",
   "icons": [
     {
-      "src": "/brand/determinity-icon-192.png",
+      "src": "/icons/determinity-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/brand/determinity-icon-512.png",
+      "src": "/icons/determinity-512.png",
       "sizes": "512x512",
       "type": "image/png"
     },
     {
-      "src": "/brand/determinity-icon-512.png",
+      "src": "/icons/determinity-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/determinity-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -30,12 +36,22 @@
     {
       "name": "Agents",
       "url": "/m?tab=agents",
-      "icons": [{ "src": "/brand/determinity-icon-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "/icons/determinity-192.png",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
       "name": "Ops",
       "url": "/m?tab=ops",
-      "icons": [{ "src": "/brand/determinity-icon-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "/icons/determinity-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ]
 }

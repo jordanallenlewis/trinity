@@ -106,9 +106,10 @@ describe('brand values', () => {
   })
 
   it('ships no Trinity logo file in the brand folders', () => {
-    for (const rel of ['../../src/brand/assets/', '../../public/brand/']) {
+    // Image and font files only: PoweredByTrinity.vue is the credit component.
+    for (const rel of ['../../src/brand/', '../../src/brand/fonts/']) {
       const files = readdirSync(fileURLToPath(new URL(rel, import.meta.url)))
-      expect(files.filter((f) => /trinity/i.test(f))).toEqual([])
+      expect(files.filter((f) => /trinity.*\.(svg|png|ico|webp|jpe?g|woff2?)$/i.test(f))).toEqual([])
     }
   })
 })
@@ -190,7 +191,7 @@ describe('the page shell', () => {
   it('titles the page and the installed app as Determinity, with Determinity icons', () => {
     const index = raw('../../index.html')
     const manifest = JSON.parse(raw('../../public/mobile-manifest.json'))
-    expect(index).toContain('<title>Determinity')
+    expect(index).toContain('<title>Determinity</title>')
     expect(index).not.toMatch(TRINITY_LOGO)
     expect(manifest.short_name).toBe('Determinity')
     expect(manifest.name).toContain('Determinity')

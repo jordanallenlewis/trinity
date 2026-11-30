@@ -10,13 +10,15 @@
  * file ships in this folder, and no Trinity logo is shown next to the credit
  * or anywhere else in the UI.
  */
-import markLight from './assets/determinity-mark-light.svg'
-import markDark from './assets/determinity-mark-dark.svg'
+import markLight from './mark-light.svg'
+import markDark from './mark-dark.svg'
 
 export const BRAND = Object.freeze({
   name: 'Determinity',
   tagline: 'A home-server layer for Trinity',
   workspaceName: 'Determinity Workspace',
+  // Small print on the sign-in page.
+  independence: 'Determinity is an independent fork of Trinity by Ability AI. Not affiliated with or endorsed by Ability AI.',
   mark: Object.freeze({ light: markLight, dark: markDark, alt: 'Determinity' }),
   poweredBy: Object.freeze({
     text: 'Powered by Trinity',

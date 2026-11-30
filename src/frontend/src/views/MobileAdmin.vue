@@ -1565,7 +1565,7 @@ function setupPWA() {
   // Apple touch icon
   const touchIcon = document.createElement('link')
   touchIcon.rel = 'apple-touch-icon'
-  touchIcon.href = '/brand/determinity-icon-180.png'
+  touchIcon.href = '/icons/apple-touch-icon.png'
   touchIcon.dataset.mobilePwa = 'true'
   document.head.appendChild(touchIcon)
 

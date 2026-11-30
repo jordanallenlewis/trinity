@@ -230,7 +230,10 @@
               @click="showAdminLogin = true"
               class="w-full text-sm py-2 px-4 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
             >
-              🔐 Admin Login
+              <span class="inline-flex items-center justify-center gap-2">
+                <svg class="h-4 w-4 flex-none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clip-rule="evenodd" /></svg>
+                Admin Login
+              </span>
             </button>
           </div>
         </div>
@@ -239,7 +242,9 @@
         <div v-else>
           <div class="mb-4 p-3 bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-lg">
             <p class="text-sm text-gray-600 dark:text-gray-400 flex items-center">
-              <span class="mr-2">🔐</span>
+              <span class="mr-2 inline-flex">
+                <svg class="h-4 w-4 flex-none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clip-rule="evenodd" /></svg>
+              </span>
               Admin Login
             </p>
           </div>
@@ -300,6 +305,7 @@
             class="font-medium text-action-primary-600 dark:text-action-primary-400 hover:underline"
           >Sign in to the Workspace</a>
         </p>
+        <p data-testid="login-independence" :class="[HELP_CLASS, 'text-center']">{{ BRAND.independence }}</p>
       </div>
     </div>
   </div>
