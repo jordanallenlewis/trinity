@@ -198,6 +198,13 @@ describe('the fonts', () => {
     expect(woff).toHaveLength(8)
   })
 
+  it('have their licence files imported by the brand config so the build ships them', () => {
+    expect(BRAND.fontLicenses.sans).toMatch(/LICENSE-ibm-plex-sans/)
+    expect(BRAND.fontLicenses.mono).toMatch(/LICENSE-ibm-plex-mono/)
+    expect(raw('../../src/brand/brand.js')).toMatch(/LICENSE-ibm-plex-sans\.txt\?url/)
+    expect(raw('../../src/brand/brand.js')).toMatch(/LICENSE-ibm-plex-mono\.txt\?url/)
+  })
+
   it('are declared in @font-face for every file', () => {
     const css = raw('../../src/brand/fonts.css')
     for (const f of woff) expect(css, f).toContain(`./fonts/${f}`)
