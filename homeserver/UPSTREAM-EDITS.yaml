@@ -121,9 +121,9 @@ edits:
   - path: src/frontend/src/views/Login.vue
     kind: fork
     marker: "determinity:brand"
-    removes: 4
-    adds: 13
-    reason: Sign-in heading from the brand config, plus the Powered by Trinity credit, the independent-fork small print, the name in the Workspace hand-off line, and a drawn icon in place of the lock emoji on Admin Login.
+    removes: 5
+    adds: 16
+    reason: Sign-in heading and mark from the brand config, plus the Powered by Trinity credit, the independent-fork small print, the name in the Workspace hand-off line, and a drawn icon in place of the lock emoji on Admin Login.
 
   - path: src/frontend/src/views/PublicChat.vue
     kind: fork

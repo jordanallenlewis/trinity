@@ -89,6 +89,16 @@ describe('the sign-in page', () => {
     return wrapper
   }
 
+  it('draws the Determinity mark beside the name, each mark on its own ground', async () => {
+    const w = await mountLogin()
+    const imgs = w.find('h2').findAll('img')
+    expect(imgs.map((i) => i.attributes('src'))).toEqual([BRAND.mark.light, BRAND.mark.dark])
+    expect(imgs[0].classes()).toContain('dark:hidden')
+    expect(imgs[1].classes()).toContain('hidden')
+    expect(imgs[1].classes()).toContain('dark:block')
+    expect(w.find('h2').html()).not.toMatch(/trinity-logo|5043 8108/)
+  })
+
   it('carries the small print from the attribution file', async () => {
     const w = await mountLogin()
     expect(w.find('[data-testid="login-independence"]').text()).toBe(SMALL_PRINT)
