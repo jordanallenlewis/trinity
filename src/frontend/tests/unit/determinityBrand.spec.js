@@ -139,6 +139,10 @@ describe('the nav bar', () => {
     expectNoTrinityLogo(wrapper)
     expectCredit(wrapper)
     expectShownAtEveryWidth(wrapper.find('[data-testid="powered-by-trinity"]').element, wrapper.element)
+    // Below sm the credit stacks under the wordmark so it cannot run under the right-hand controls.
+    const group = wrapper.find('[data-testid="powered-by-trinity"]').element.parentElement
+    expect(group.contains(wrapper.find('h1').element)).toBe(true)
+    expect([...group.classList]).toEqual(expect.arrayContaining(['flex-col', 'sm:flex-row']))
   })
 })
 

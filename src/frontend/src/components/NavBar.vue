@@ -12,12 +12,16 @@
              overflow INTO each other, which `justify-between` parks in the
              middle of the bar (Connected landing on top of Enterprise PRO). -->
         <div class="flex min-w-0 flex-1">
+          <!-- determinity:brand: below sm the credit stacks under the wordmark so it
+               never runs under the right-hand controls; from sm up it sits beside it. -->
+          <div class="flex flex-shrink-0 flex-col justify-center sm:flex-row sm:items-center">
           <router-link to="/" class="flex-shrink-0 flex items-center hover:opacity-80 transition-opacity">
             <img :src="BRAND.mark.light" :alt="BRAND.mark.alt" class="h-8 w-8 mr-2 dark:hidden" />
             <img :src="BRAND.mark.dark" :alt="BRAND.mark.alt" class="h-8 w-8 mr-2 hidden dark:block" />
             <h1 class="text-xl font-bold text-gray-900 dark:text-white">{{ BRAND.name }}</h1>
           </router-link>
-          <PoweredByTrinity class="inline-flex flex-shrink-0 self-center ml-2 mr-4" />
+          <PoweredByTrinity class="inline-flex flex-shrink-0 ml-10 leading-none sm:ml-2 sm:mr-4" />
+          </div>
           <!-- #1925 — priority+ nav, replacing the #1789 hidden-scrollbar
                scroller. That row kept every link *reachable* but gave no signal
                that more navigation existed: the scrollbar was suppressed inside
