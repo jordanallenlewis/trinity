@@ -47,7 +47,11 @@ owned:
   - .github/workflows/hq-*.yml
   - .github/workflows/determinity-*.yml
   - src/frontend/src/brand/*
-  - src/frontend/public/brand/*
+  - src/frontend/public/favicon.ico
+  - src/frontend/public/icons/favicon.svg
+  - src/frontend/public/icons/apple-touch-icon.png
+  - src/frontend/public/icons/icon-*.png
+  - src/frontend/public/icons/determinity-*
   - src/frontend/tests/unit/determinityBrand*.spec.js
   - src/frontend/tests/unit/determinityBrand*.json
   - src/frontend/tests/unit/helpers/brand*.js
@@ -67,8 +71,8 @@ edits:
     kind: fork
     marker: "This product is a modified version of Trinity."
     removes: 0
-    adds: 10
-    reason: Lines added at the end that name the fork, point to this list and note the Powered by Trinity credit. Upstream's notice is kept as written.
+    adds: 12
+    reason: Lines added at the end that name the fork, point to this list, note the Powered by Trinity credit and name the IBM Plex fonts and their licence. Upstream's notice is kept as written.
 
   - path: .github/pull_request_template.md
     kind: fork
@@ -97,15 +101,15 @@ edits:
     kind: fork
     marker: "determinity:brand"
     removes: 4
-    adds: 5
-    reason: Page title and icons show Determinity; the icons live in public/brand/.
+    adds: 7
+    reason: Page title and icons show Determinity; the icons live in public/icons/.
 
   - path: src/frontend/public/mobile-manifest.json
     kind: fork
-    marker: "/brand/determinity-icon-192.png"
-    removes: 8
-    adds: 8
-    reason: Installed-app name and icons show Determinity.
+    marker: "/icons/determinity-maskable-512.png"
+    removes: 10
+    adds: 26
+    reason: Installed-app name, colours and icons show Determinity; the shortcuts are kept.
 
   - path: src/frontend/src/components/NavBar.vue
     kind: fork
@@ -117,9 +121,9 @@ edits:
   - path: src/frontend/src/views/Login.vue
     kind: fork
     marker: "determinity:brand"
-    removes: 2
-    adds: 5
-    reason: Sign-in heading from the brand config, plus the Powered by Trinity credit, and the name in the Workspace hand-off line.
+    removes: 4
+    adds: 13
+    reason: Sign-in heading from the brand config, plus the Powered by Trinity credit, the independent-fork small print, the name in the Workspace hand-off line, and a drawn icon in place of the lock emoji on Admin Login.
 
   - path: src/frontend/src/views/PublicChat.vue
     kind: fork
@@ -400,3 +404,18 @@ edits:
     removes: 1
     adds: 2
     reason: Upstream test for the steward card, with the expected name read from the brand config.
+
+  - path: src/frontend/src/style.css
+    kind: fork
+    marker: "@import './brand/tokens.css'"
+    marker: "@import './brand/fonts.css'"
+    removes: 0
+    adds: 2
+    reason: Loads the brand tokens and the IBM Plex font faces.
+
+  - path: src/frontend/tailwind.config.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 26
+    reason: The gray surfaces and the font families come from the brand tokens.
