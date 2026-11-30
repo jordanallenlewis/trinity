@@ -1,3 +1,5 @@
+@import './brand/tokens.css'; /* determinity:brand */
+@import './brand/fonts.css'; /* determinity:brand */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
