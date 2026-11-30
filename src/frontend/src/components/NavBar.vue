@@ -17,7 +17,7 @@
             <img :src="BRAND.mark.dark" :alt="BRAND.mark.alt" class="h-8 w-8 mr-2 hidden dark:block" />
             <h1 class="text-xl font-bold text-gray-900 dark:text-white">{{ BRAND.name }}</h1>
           </router-link>
-          <PoweredByTrinity class="hidden lg:inline-flex flex-shrink-0 self-center mr-4" />
+          <PoweredByTrinity class="hidden lg:inline-flex flex-shrink-0 self-center ml-2 mr-4" />
           <!-- #1925 — priority+ nav, replacing the #1789 hidden-scrollbar
                scroller. That row kept every link *reachable* but gave no signal
                that more navigation existed: the scrollbar was suppressed inside
