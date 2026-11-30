@@ -195,6 +195,9 @@ export const TECHNICAL = [
   /\bPowered by Trinity\b/g,
   /\bTrinity-ready\b/g,
   /\bX-Trinity-[A-Za-z-]+/g,
+  // The platform server's own address, named in admin channel setup copy.
+  /\bto Trinity over the internet, so Trinity needs a public HTTPS address\b/g,
+  /\bTrinity's Public URL is set\b/g,
 ]
 
 function allowedSpans(s) {

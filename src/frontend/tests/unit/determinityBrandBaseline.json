@@ -83,16 +83,6 @@
    "count": 2
   },
   {
-   "file": "components/TelegramChannelPanel.vue",
-   "line": "Telegram delivers messages to Trinity over the internet, so Trinity needs a public HTTPS address.",
-   "reason": "Channel setup copy for an administrator; describes the platform server Telegram calls."
-  },
-  {
-   "file": "components/TelegramChannelPanel.vue",
-   "line": "Trinity's Public URL is set, but Telegram has not accepted this bot's webhook. Check that the Public URL is reachable from the internet over HTTPS, then press Verify to retry.",
-   "reason": "Channel setup copy for an administrator; describes the platform server Telegram calls."
-  },
-  {
    "file": "components/TerminalPanelContent.vue",
    "line": "<p class=\"text-xs text-gray-500\">Claude uses Trinity's configured Anthropic API key</p>",
    "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
