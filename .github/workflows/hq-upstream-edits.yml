@@ -1,0 +1,38 @@
+name: hq upstream edits
+
+# Fails when an upstream file differs from the release `hq` is built on and is
+# not listed in homeserver/UPSTREAM-EDITS.yaml, or when a listed file lost its
+# marker. --strict: a stale entry fails too. Standard library only; no secrets.
+
+on:
+  pull_request:
+    branches: [hq]
+  push:
+    branches: [hq]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: false
+
+      - name: Fetch the upstream release tag
+        run: |
+          set -euo pipefail
+          ver="$(cat VERSION)"
+          case "$ver" in [0-9]*) ;; *) echo "odd VERSION '$ver'"; exit 1;; esac
+          git fetch --no-tags https://github.com/Abilityai/trinity.git \
+            "refs/tags/v$ver:refs/tags/upstream-v$ver"
+
+      - name: Unit tests
+        run: python3 -m unittest homeserver/ci/test_check_upstream_edits.py
+
+      - name: Check the ledger
+        run: python3 homeserver/ci/check-upstream-edits.py --strict

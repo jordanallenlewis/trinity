@@ -30,6 +30,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import FirstRunStepHeader from '../FirstRunStepHeader.vue'
 import FirstRunConstellation from '../FirstRunConstellation.vue'
 
@@ -44,7 +45,7 @@ const props = defineProps({
 const left = computed(() => props.steps.filter((s) => props.states[s.key] !== 'done'))
 
 const title = computed(() =>
-  left.value.length ? `Set up — ${left.value.length} left for later` : 'Trinity is set up'
+  left.value.length ? `Set up — ${left.value.length} left for later` : `${BRAND.name} is set up`
 )
 
 const lead = computed(() => {

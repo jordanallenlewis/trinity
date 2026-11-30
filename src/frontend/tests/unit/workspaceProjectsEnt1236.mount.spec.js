@@ -15,6 +15,7 @@ import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ProjectStewardCard from '@/components/portal/projects/ProjectStewardCard.vue'
 import { useProjectsStore } from '@/stores/projects'
+import { BRAND } from '@/brand/brand' // determinity:brand
 
 const ME = 'alice@example.com'
 
@@ -59,11 +60,11 @@ describe('ent#1236 — the card names the wake state', () => {
       last_run: { at: '2026-11-12T09:00:00Z', status: 'success', execution_id: 'ex-1' },
       next: { kind: 'owed', at: '2026-11-12T09:01:00Z', reasons: ['ask', 'task'] },
     }))
-    expect(tid(w, 'project-steward-wake-state').text()).toBe('Trinity wakes it')
+    expect(tid(w, 'project-steward-wake-state').text()).toBe(`${BRAND.name} wakes it`)
     expect(tid(w, 'project-steward-wake-next').text()).toContain('Next wake soon (an ask was answered, a task changed)')
     expect(tid(w, 'project-steward-last-run').text()).toContain('finished')
     expect(w.text()).not.toContain('No sweep scheduled')
-    expect(w.text()).not.toContain("Trinity doesn't run it")
+    expect(w.text()).not.toContain(`${BRAND.name} doesn't run it`)
     expect(tid(w, 'project-steward-schedule').text()).toBe('')
     expect(tid(w, 'project-steward-wake-start-hint').exists()).toBe(false)
     await tid(w, 'project-steward-wake-pause').trigger('click')
@@ -104,7 +105,7 @@ describe('ent#1236 — the card names the wake state', () => {
 
   it('an unreadable wake is said, never shown as on', () => {
     const w = card(project({ ...WAKE, state: 'unknown', reason: 'unknown', can_change: false }))
-    expect(tid(w, 'project-steward-wake-state').text()).toBe("Couldn't check whether Trinity wakes it.")
+    expect(tid(w, 'project-steward-wake-state').text()).toBe(`Couldn't check whether ${BRAND.name} wakes it.`)
   })
 
   it('a skipped wake is said while it is on', () => {
@@ -130,7 +131,7 @@ describe('ent#1236 — an older backend', () => {
     const w = card(project(undefined))
     expect(tid(w, 'project-steward-wake').exists()).toBe(false)
     expect(tid(w, 'project-steward-schedule').text()).toContain('No sweep scheduled')
-    expect(tid(w, 'project-steward-how').text()).toContain("Trinity doesn't run it")
+    expect(tid(w, 'project-steward-how').text()).toContain(`${BRAND.name} doesn't run it`)
   })
 })
 

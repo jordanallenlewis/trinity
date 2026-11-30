@@ -10,6 +10,7 @@
 test_2814_workflow_trigger_parity::test_default_branch_registered_triggers_are_also_on_main[determinity-release.yml]
 test_2814_workflow_trigger_parity::test_default_branch_registered_triggers_are_also_on_main[hq-homeserver-tests.yml]
 test_2814_workflow_trigger_parity::test_default_branch_registered_triggers_are_also_on_main[hq-images.yml]
+test_2814_workflow_trigger_parity::test_default_branch_registered_triggers_are_also_on_main[hq-upstream-edits.yml]
 test_2814_workflow_trigger_parity::test_default_branch_registered_triggers_are_also_on_main[hq-upstream-sync.yml]
 # determinity-release.yml and hq-unit-baseline.yml run the unit suite; docs/testing/STRATEGY.md is upstream's lane table.
 test_2339_testing_docs_consolidated::test_strategy_names_every_test_running_workflow_and_only_real_ones

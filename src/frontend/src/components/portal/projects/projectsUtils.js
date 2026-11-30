@@ -7,6 +7,7 @@
  */
 
 import { askUrgencyCompare } from '../portalInbox'
+import { BRAND } from '@/brand/brand' // determinity:brand
 
 // ent#1235: the stored status keeps its values; people read Running / Stopped.
 export const STATUS_BADGE = Object.freeze({ not_started: 'neutral', active: 'success', paused: 'warning', done: 'neutral' })
@@ -141,15 +142,15 @@ export function stewardScheduleLine(schedule, wake = null) {
  */
 export function stewardWakeLine(wake, agent) {
   if (!wake) return ''
-  if (wake.state === 'on') return 'Trinity wakes it'
+  if (wake.state === 'on') return `${BRAND.name} wakes it`
   switch (wake.reason) {
     case 'not_started': return 'Not started. A person starts waking the steward.'
     case 'paused': return wake.paused_by ? `Paused by ${wake.paused_by}` : 'Paused'
     case 'autonomy_off': return `${agent} has autonomy off, so it isn't woken.`
     case 'project_not_running': return "This project isn't active, so the steward isn't woken."
     case 'steward_not_on_project': return `${agent} isn't active on this project yet, so it isn't woken.`
-    case 'unknown': return "Couldn't check whether Trinity wakes it."
-    default: return "Trinity isn't waking it."
+    case 'unknown': return `Couldn't check whether ${BRAND.name} wakes it.`
+    default: return `${BRAND.name} isn't waking it.`
   }
 }
 
@@ -261,7 +262,7 @@ const CODE_MESSAGE = {
   unknown_person: 'Only people at your company can be added. Check the email, e.g. name@your-company.com.',
   owner_not_on_project: "A task's owner must be the project's creator or one of its members. Add them to the project first.",
   invalid_owner: "Pick the owner from the project's people, or write a role as role:<id>. A name on its own reaches nobody.",
-  session_required: 'Looking people up needs you signed in to Trinity. Reload the page and try again.',
+  session_required: `Looking people up needs you signed in to ${BRAND.name}. Reload the page and try again.`,
   context_too_large: 'A brief can be at most 512 KB. Split it into several files.',
   project_context_full: "This project's briefs can total at most 5 MB. Remove one you no longer need first.",
   unsupported_type: 'A brief is markdown (.md) or plain text (.txt). Link other files from Add from… instead.',
@@ -374,8 +375,8 @@ export function stewardSkillHint(steward, options) {
   const name = steward.slice(6)
   const row = (options.agents || []).find((a) => a.agent_name === name)
   if (row?.holds_set) return `${name} already has the project-management skills, so it can keep this project's record.`
-  if (row && row.holds_set === null) return `Trinity couldn't check ${name}'s skills. You can still make it the steward.`
-  if (options.set && !options.set.available) return options.set.message || "The project-management skills aren't available on this Trinity yet."
+  if (row && row.holds_set === null) return `${BRAND.name} couldn't check ${name}'s skills. You can still make it the steward.`
+  if (options.set && !options.set.available) return options.set.message || `The project-management skills aren't available on this ${BRAND.name} yet.`
   if (row?.can_assign) return `${name} gets the project-management skills, so it can verify finished tasks, record health and write the log.`
   return `Only ${name}'s owner or an admin can give it the project-management skills. It can be the steward, but it can't keep the record until they do.`
 }

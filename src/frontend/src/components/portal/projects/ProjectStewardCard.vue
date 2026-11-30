@@ -154,8 +154,8 @@
         <p v-if="wakeError" class="mt-1 text-xs text-status-danger-700 dark:text-status-danger-400" role="alert">{{ wakeError }}</p>
       </div>
       <p class="mt-3 text-xs text-gray-500 dark:text-gray-400" data-testid="project-steward-how">
-        <template v-if="wake">Trinity wakes it when someone else changes a task, when an ask on this project is answered, and once a day while work is open. It keeps the record and starts no task runs.</template>
-        <template v-else>It reads this project's digest on its own schedule, verifies finished tasks and records health. Trinity doesn't run it.</template>
+        <template v-if="wake">{{ BRAND.name }} wakes it when someone else changes a task, when an ask on this project is answered, and once a day while work is open. It keeps the record and starts no task runs.</template>
+        <template v-else>It reads this project's digest on its own schedule, verifies finished tasks and records health. {{ BRAND.name }} doesn't run it.</template>
       </p>
     </template>
 
@@ -184,6 +184,7 @@ import { computed, ref } from 'vue'
 import BaseBadge from '@/components/base/BaseBadge.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import BaseCard from '@/components/base/BaseCard.vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import PortalAvatar from '@/components/portal/PortalAvatar.vue'
 import { formatRelativeTime, formatLocalDateTime } from '@/utils/timestamps'
 import { askInboxRoute } from '../portalRailAsks'
@@ -278,7 +279,7 @@ const skillLine = computed(() => {
   const s = skillSet.value
   if (!s || s.held === null || s.held === undefined) return ''
   if (s.held) return 'Has the project-management skills'
-  if (s.available === false) return "The project-management skills aren't available on this Trinity yet"
+  if (s.available === false) return `The project-management skills aren't available on this ${BRAND.name} yet`
   return "Doesn't have the project-management skills yet, so it can't keep the record. Its owner or an admin can give them on the agent's Skills tab."
 })
 const scheduleAt = computed(() => (steward.value?.schedule?.state === 'scheduled' ? steward.value.schedule.next_run_at : null))

@@ -110,6 +110,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import api from '../api'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import { useEnterpriseStore } from '../stores/enterprise'
 import { useRole } from '../composables/useRole'
 
@@ -184,7 +185,7 @@ async function logout(c) {
 
 async function block(c) {
   const reason = window.prompt(
-    `Block ${c.email} from signing in to this Trinity — on every agent, not just this one.\n\n` +
+    `Block ${c.email} from signing in to this ${BRAND.name} — on every agent, not just this one.\n\n` +
     'Their chat history and memory are kept, and an admin can unblock them at any time.\n\n' +
     'Reason (optional):'
   )

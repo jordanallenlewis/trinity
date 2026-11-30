@@ -3,10 +3,10 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/determinity-hero-dark.webp">
-    <img src="docs/assets/determinity-hero-light.webp" alt="Determinity: the deterministic layer for Trinity, a fork of Trinity by Ability.ai" width="100%" />
+    <img src="docs/assets/determinity-hero-light.webp" alt="Determinity: the deterministic layer for Trinity, a fork of Trinity by Ability AI" width="100%" />
   </picture>
 </p>
-<p align="center"><strong>A hardened home-server layer for Trinity.</strong> A fork of <a href="https://github.com/abilityai/trinity">Trinity</a> by Ability.ai.</p>
+<p align="center"><strong>A hardened home-server layer for Trinity.</strong> A fork of <a href="https://github.com/abilityai/trinity">Trinity by Ability AI</a>.</p>
 <!-- /slot:hero -->
 
 <p align="center">
@@ -31,7 +31,7 @@
 <!-- /slot:badges -->
 
 > [!NOTE]
-> **Determinity is a fork of [Trinity](https://github.com/abilityai/trinity) by [Ability.ai](https://www.ability.ai/trinity) (Apache 2.0).**
+> **Determinity is a fork of [Trinity](https://github.com/abilityai/trinity) by [Ability AI](https://www.ability.ai/trinity) (Apache 2.0).**
 > For the platform itself, its documentation and its support, go upstream: [github.com/abilityai/trinity](https://github.com/abilityai/trinity) and [docs.ability.ai](https://docs.ability.ai). This fork adds a layer around Trinity. It does not replace it.
 
 ## Why I forked it
@@ -58,15 +58,19 @@ The name is deterministic + Trinity.
 | [Caddy and sign-in gate](homeserver/caddy/) | The platform serves its web UI and API with its own login. | Caddy terminates TLS in front of the platform, admits only allowed address ranges, and puts a forward-auth sign-in gate (TinyAuth) before Trinity's own login. |
 | Releases, image build and upstream sync ([releases](homeserver/RELEASES.md), [updater](homeserver/release/), [images](.github/workflows/hq-images.yml), [sync](.github/workflows/hq-upstream-sync.yml)) | Upstream is the source and publishes its own releases. | Each release is named after the Trinity release it builds on (`v1.0.5-determinity.1`) and has a GitHub Release, four `determinity-*` images and a `release.json` that pins them by digest. A home server follows the latest release with a health gate and automatic rollback. Every push to `hq` also builds `hq`-tagged images, and a daily job merges upstream's latest release and starts a new Determinity release. |
 | Grid pan fix (commit 4e063f97) | Pressing on selected text in the Grid canvas could start a browser drag instead of a pan (v1.0.5). | The fix, carried until an upstream release includes it. |
+| Name, mark and icons ([brand config](src/frontend/src/brand), [icons](src/frontend/public/brand)) | The UI is named and marked Trinity. | The UI shows the Determinity name and mark, and credits Trinity with a text link ("Powered by Trinity") to the upstream project. No Trinity logo is shown. The edits to upstream files are listed in [`homeserver/UPSTREAM-EDITS.yaml`](homeserver/UPSTREAM-EDITS.yaml). |
 <!-- determinity:differences:end -->
 
 Each difference is a separate, self-contained change, and everything under `homeserver/` is opt-in. When an upstream release includes the same change, its row and the fork's copy are removed. A pull request that adds, changes or removes a difference updates this table in the same pull request.
 
 ## How it tracks upstream
 
-- **A daily sync.** [`hq-upstream-sync.yml`](.github/workflows/hq-upstream-sync.yml) merges upstream's latest release tag into `hq`, the default branch. Before it pushes, it gates the merge on a frontend build and a backend compile. If the merge conflicts or the gate fails, it opens a pull request for me to fix and pushes nothing.
-- **Upstream files stay as upstream wrote them.** There are four exceptions: this section of the README, the lines added at the end of `NOTICE`, a short Determinity section at the end of the pull request template, and a UI fix from upstream [#4669](https://github.com/abilityai/trinity/pull/4669). Upstream has already merged that fix into `dev`, and the sync drops it here once a release includes it.
-- **Everything Determinity adds lives under [`homeserver/`](homeserver/)**, plus the two `hq-*` workflows. Upstream has no such folder, so the sync can't conflict there.
+- **A daily sync.** [`hq-upstream-sync.yml`](.github/workflows/hq-upstream-sync.yml) merges upstream's latest release tag into `hq`, the default branch. Before it pushes, it gates the merge on a frontend build, the frontend unit tests and a backend compile. If the merge conflicts or the gate fails, it opens a pull request for me to fix and pushes nothing.
+- **Upstream files stay as upstream wrote them, except the ones in [`homeserver/UPSTREAM-EDITS.yaml`](homeserver/UPSTREAM-EDITS.yaml).** That file lists each upstream file the fork changes and why: today this section of the README, a few lines at the end of `NOTICE`, a short section at the end of the pull request template, and the grid pan fix from upstream [#4669](https://github.com/abilityai/trinity/pull/4669) with its test. The fork also keeps its own copy of upstream's `.github/workflows`: the sync leaves those files as they are and leaves new upstream workflows out, so the same file holds them under `held`, where each may be any upstream version of itself, or left out on purpose under `absent`, and nothing else. A check on every pull request fails if any other file differs from upstream without being listed, or if a listed file loses the fork's change. When an upstream release includes a carried fix, the check reports the entry as stale, and the pull request check fails until I remove it.
+  The name, mark and icon changes are also listed there, one entry per upstream file: the page title and icons, the manifest, the sign-in page, the nav bar, the Workspace corner and sidebar, the public chat and setup pages, the mobile page, the first-run setup screens and the tab titles.
+  The fork's own brand files are not upstream files: the name and mark config is in `src/frontend/src/brand`, and the icons are in `src/frontend/public/brand`.
+  The sync workflow gates on the frontend build, the frontend unit tests (`npm run test:unit`, as upstream's own frontend job runs them) and the backend compile, so a merge that brings back a Trinity logo or name, or a test that expects the old words, goes to a pull request instead of `hq`. The edit check runs on pull requests (`hq-upstream-edits.yml`) and when `hq-images.yml` builds a release.
+- **Everything else Determinity adds lives under [`homeserver/`](homeserver/)**, plus the `hq-*` and `determinity-*` workflows and the README images in `docs/assets/`. The brand layer's own files are in `src/frontend/src/brand`, `src/frontend/public/brand` and `src/frontend/tests/unit`. Upstream has none of these files, so the sync can't conflict there.
 
 ## Status and support
 

@@ -44,6 +44,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useClientPortalStore, PORTAL_TOKEN_KEY } from '@/stores/clientPortal'
 import Portal from '@/views/Portal.vue'
 import Login from '@/views/Login.vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
 
 globalThis.ResizeObserver = globalThis.ResizeObserver || class { observe() {} unobserve() {} disconnect() {} }
 
@@ -162,7 +163,7 @@ describe('#3922 — /login takes over the hand-off', () => {
     const w = await bootLogin({ email: 'member@example.com', redirect: '/workspace' })
     expect(w.get('#email').element.value).toBe('member@example.com')
     expect(w.get('[data-testid="login-workspace-handoff"]').text())
-      .toBe('This email has a Trinity account. Sign in here to open your Workspace.')
+      .toBe(`This email has a ${BRAND.name} account. Sign in here to open your Workspace.`)
   })
 
   it('an ordinary visit shows no hand-off line and an empty field', async () => {

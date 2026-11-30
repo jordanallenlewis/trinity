@@ -22,13 +22,13 @@
          name is on the element above, so a screen reader says the product once,
          and says it whether or not the wordmark is visible at this width. -->
     <img
-      src="../../assets/trinity-logo.svg"
+      :src="BRAND.mark.light"
       alt=""
       aria-hidden="true"
       :class="[markSize, 'shrink-0 dark:hidden']"
     />
     <img
-      src="../../assets/trinity-logo-white.svg"
+      :src="BRAND.mark.dark"
       alt=""
       aria-hidden="true"
       :class="[markSize, 'shrink-0 hidden dark:block']"
@@ -43,6 +43,7 @@
 
 <script setup>
 import { WORKSPACE_BRAND_NAME } from './portalBrand'
+import { BRAND } from '@/brand/brand' // determinity:brand
 
 defineProps({
   /** Route to navigate to, or null for an inert mark (the signed-out screen). */

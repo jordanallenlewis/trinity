@@ -238,7 +238,7 @@
                   </div>
                   <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-2">No GitHub templates configured</h3>
                   <p class="text-gray-600 dark:text-gray-300 text-sm mb-4">
-                    Trinity ships none by default. The recommended way to build an agent is the
+                    {{ BRAND.name }} ships none by default. The recommended way to build an agent is the
                     <a
                       href="https://github.com/abilityai/abilities"
                       target="_blank"
@@ -375,6 +375,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NavBar from '../components/NavBar.vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import CreateAgentModal from '../components/CreateAgentModal.vue'
 import LibrarySkillsSection from '../components/LibrarySkillsSection.vue'
 import SystemInstallPanel from '../components/systems/SystemInstallPanel.vue'

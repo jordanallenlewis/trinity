@@ -10,6 +10,8 @@
 // Every decision the composer, the Inbox and the transcript make about a tag
 // lives here, pure, so a node test reaches it (the ent#392 house rule).
 
+import { BRAND } from '@/brand/brand' // determinity:brand
+
 // The picker reads people only once there is something to match: a bare `@`
 // lists the conversation's agents and never a directory of colleagues (the
 // ent#450 bound — the server refuses an empty query too).
@@ -89,7 +91,7 @@ export function tagMarkText(tag) {
 export function tagMarksTitle(tags) {
   const list = Array.isArray(tags) ? tags : []
   if (!list.length) return ''
-  return 'Tagged people are told in their Trinity Inbox (in-app only — no email is sent). "Read" means they opened it.'
+  return `Tagged people are told in their ${BRAND.name} Inbox (in-app only — no email is sent). "Read" means they opened it.`
 }
 
 // The marks to draw on a message: the room's whole-room map wins (it is

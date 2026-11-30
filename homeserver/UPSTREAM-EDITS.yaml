@@ -1,0 +1,402 @@
+# Every upstream file this fork changes, and why.
+#
+# homeserver/ci/check-upstream-edits.py compares `hq` with the upstream
+# release it is built on. It fails when an upstream file differs and is not
+# listed here, or when a listed file loses the fork's change: a marker is
+# gone, more upstream lines are removed than `removes` allows, fewer lines are
+# added than `adds` expects, a conflict marker is left in, or the file matches
+# upstream again (for example, a sync resolved a conflict by taking upstream's
+# side).
+#
+# Each edit has a `kind`. A `fork` edit is permanent: its markers must not
+# appear in upstream's copy, and a file that matches upstream again always
+# fails. A `carried` edit is an upstream fix the fork carries until a release
+# includes it: when the release has every marker, the entry is reported as
+# stale and is removed. If the release ships the fix in another shape and the
+# fork's copy still drops some of the release's lines, the check fails until
+# the file is taken from the release and the entry removed.
+#
+# Paths under `owned` are this fork's own files. Upstream has no such files
+# (the check fails if a release adds one), so they never conflict.
+#
+# Paths under `held` are upstream files the fork keeps at its own copy; they
+# must be under .github/workflows/. The sync keeps the fork's workflows as
+# they are and leaves new upstream workflows out. A held file may be any
+# version of itself from the release's history, or absent if the fork never
+# had it. A held file the fork leaves out on purpose goes under `absent` (one
+# plain path per line). A hand edit, or a deletion of a file the fork had,
+# fails like any other unlisted edit. A held file the fork does edit is listed
+# under `edits` and checked like any other edit.
+#
+# Keep the shape simple: `owned` and `held` are lists of globs (`owned` wins
+# where both match). Each `edits` item has `path`, `kind`, `reason`, and
+# either one or more `marker` lines (strings of at least 8 characters that
+# must appear in the file) with `removes` (how many upstream lines the change
+# may remove) and `adds` (the fewest lines the change adds), or `sha256` (the
+# file's hash, for a binary file). `adds` is the exact count the change adds
+# today: a change that makes an edit smaller lowers it, and one that makes it
+# larger raises it, in the same pull request (the check reports growth as
+# stale, and the pull request check runs with --strict).
+#
+# After a sync, the check names any entry the new release made stale; I remove
+# those entries in the next pull request to `hq`, which fails until I do.
+
+owned:
+  - homeserver/*
+  - docs/assets/determinity-*
+  - .github/workflows/hq-*.yml
+  - .github/workflows/determinity-*.yml
+  - src/frontend/src/brand/*
+  - src/frontend/public/brand/*
+  - src/frontend/tests/unit/determinityBrand*.spec.js
+  - src/frontend/tests/unit/determinityBrand*.json
+  - src/frontend/tests/unit/helpers/brand*.js
+
+held:
+  - .github/workflows/*
+
+edits:
+  - path: README.md
+    kind: fork
+    marker: "<!-- determinity:differences:end -->"
+    removes: 0
+    adds: 84
+    reason: The Determinity section at the top. Upstream's README follows it unchanged.
+
+  - path: NOTICE
+    kind: fork
+    marker: "This product is a modified version of Trinity."
+    removes: 0
+    adds: 10
+    reason: Lines added at the end that name the fork, point to this list and note the Powered by Trinity credit. Upstream's notice is kept as written.
+
+  - path: .github/pull_request_template.md
+    kind: fork
+    marker: "## Determinity: guide and README"
+    removes: 0
+    adds: 8
+    reason: A short fork section at the end of the template.
+
+  - path: src/frontend/src/components/FleetGrid.vue
+    kind: carried
+    marker: '@dragstart="onCanvasDragStart"'
+    marker: "if (sel && !sel.isCollapsed) sel.removeAllRanges()"
+    marker: "if (el?.closest('input, textarea, [contenteditable=\"true\"]')) return"
+    removes: 0
+    adds: 21
+    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below.
+
+  - path: src/frontend/e2e/grid-pan-native-drag.spec.js
+    kind: carried
+    marker: "Grid canvas pan must never turn into a browser drag."
+    removes: 0
+    adds: 106
+    reason: The end-to-end test that comes with the grid pan fix (FleetGrid.vue above). It goes when the fix does.
+
+  - path: src/frontend/index.html
+    kind: fork
+    marker: "determinity:brand"
+    removes: 4
+    adds: 5
+    reason: Page title and icons show Determinity; the icons live in public/brand/.
+
+  - path: src/frontend/public/mobile-manifest.json
+    kind: fork
+    marker: "/brand/determinity-icon-192.png"
+    removes: 8
+    adds: 8
+    reason: Installed-app name and icons show Determinity.
+
+  - path: src/frontend/src/components/NavBar.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 3
+    adds: 10
+    reason: Nav bar name and mark from the brand config, plus the Powered by Trinity credit.
+
+  - path: src/frontend/src/views/Login.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 2
+    adds: 5
+    reason: Sign-in heading from the brand config, plus the Powered by Trinity credit, and the name in the Workspace hand-off line.
+
+  - path: src/frontend/src/views/PublicChat.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 3
+    adds: 6
+    reason: Public chat header name and mark from the brand config.
+
+  - path: src/frontend/src/views/SetupPassword.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 5
+    adds: 7
+    reason: First-run setup page name and mark from the brand config.
+
+  - path: src/frontend/src/components/portal/portalBrand.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 4
+    reason: The Workspace name comes from the brand config.
+
+  - path: src/frontend/src/components/portal/PortalBrand.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 2
+    adds: 3
+    reason: The Workspace corner shows the Determinity mark.
+
+  - path: src/frontend/src/router/index.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: Browser tab titles start with the brand name.
+
+  - path: src/frontend/tests/unit/workspaceBranding.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 7
+    adds: 37
+    reason: Upstream's Workspace branding test, with the name and mark checks pointed at the brand config; the light/dark mark rules it checks are unchanged, and each mark file is tied to its own ground.
+
+  - path: src/frontend/src/components/portal/PortalSidebar.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 4
+    reason: The signed-in line in the Workspace sidebar uses the brand name.
+
+  - path: src/frontend/src/components/portal/PortalMentionCard.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The mention card's inbox note uses the brand name.
+
+  - path: src/frontend/tests/unit/workspacePlatformDoor.mount.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: Upstream's test for the Workspace hand-off line, with the expected name read from the brand config.
+
+  - path: src/frontend/src/components/onboarding/FirstRunRail.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 3
+    adds: 4
+    reason: The first-run setup rail's heading and mark use the brand name and mark.
+
+  - path: src/frontend/public/mobile-sw.js
+    kind: fork
+    marker: "determinity-mobile-v1"
+    removes: 1
+    adds: 1
+    reason: The mobile page cache is named for Determinity.
+
+  - path: src/frontend/src/components/PortalClientsPanel.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The block prompt names the product from the brand config.
+
+  - path: src/frontend/src/components/onboarding/FirstRunConstellation.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 3
+    adds: 6
+    reason: The first-run constellation shows the Determinity mark.
+
+  - path: src/frontend/src/components/onboarding/steps/StepAgent.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The first-run agent step names the product from the brand config.
+
+  - path: src/frontend/src/components/onboarding/steps/StepDone.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The first-run last step names the product from the brand config.
+
+  - path: src/frontend/src/components/portal/portalUtils.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 3
+    adds: 4
+    reason: Sign-in and voice error messages name the product from the brand config.
+
+  - path: src/frontend/src/components/systems/ManifestPreview.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The system preview names the product from the brand config.
+
+  - path: src/frontend/src/views/MobileAdmin.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 12
+    adds: 11
+    reason: The mobile page shows the Determinity name, mark and icon, and the Powered by Trinity credit.
+
+  - path: src/frontend/src/views/Portal.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 4
+    adds: 8
+    reason: The Workspace sign-in screens name the product from the brand config and show the credit.
+
+  - path: src/frontend/src/views/SharedCanvas.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The shared canvas sign-in link names the product from the brand config.
+
+  - path: src/frontend/tests/unit/portalVoiceDictation.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 2
+    adds: 3
+    reason: Upstream test for the voice error message, with the expected name read from the brand config.
+
+  - path: src/frontend/tests/unit/workspacePlatformLogin.mount.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: Upstream test for the platform sign-in line, with the expected name read from the brand config.
+
+  - path: src/frontend/tests/unit/workspaceSession.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: Upstream test for the sign-out label, with the expected name read from the brand config.
+
+  - path: src/frontend/e2e/browser-tab-titles.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 7
+    adds: 8
+    reason: Upstream e2e test for the tab titles, with the expected titles starting with the Determinity name.
+
+  - path: src/frontend/raw-color-baseline.json
+    kind: fork
+    marker: "\"hardcoded_colors\": 124"
+    removes: 1
+    adds: 1
+    reason: The mobile page's hard-coded colour count drops from 130 to 124 after its logo drawing is replaced by the brand mark.
+
+  - path: src/frontend/src/components/HelpChatWidget.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 2
+    adds: 3
+    reason: The help chat names the product from the brand config.
+
+  - path: src/frontend/src/components/onboarding/hardeningGuide.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 7
+    adds: 9
+    reason: The first-run secure step's posture text names the product from the brand config.
+
+  - path: src/frontend/src/components/onboarding/steps/StepSecure.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 3
+    adds: 4
+    reason: The first-run secure step names the product from the brand config.
+
+  - path: src/frontend/src/components/onboarding/steps/credentialSteps.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 3
+    reason: The suggested GitHub token name is the product name from the brand config.
+
+  - path: src/frontend/src/components/portal/portalMentions.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 3
+    reason: The tag note in the Workspace names the Inbox's product from the brand config.
+
+  - path: src/frontend/src/components/portal/projects/ProjectImportModal.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 2
+    adds: 3
+    reason: The Workspace project import names the product from the brand config.
+
+  - path: src/frontend/src/components/portal/projects/ProjectStewardCard.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 3
+    adds: 4
+    reason: The Workspace steward card names the product from the brand config.
+
+  - path: src/frontend/src/components/portal/projects/ProjectTaskRefs.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The Workspace task links note names the product from the brand config.
+
+  - path: src/frontend/src/components/portal/projects/projectsUtils.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 6
+    adds: 7
+    reason: The Workspace project messages name the product from the brand config.
+
+  - path: src/frontend/src/views/Library.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The Library page names the product from the brand config.
+
+  - path: src/frontend/src/views/Settings.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The Public URL help names the product from the brand config.
+
+  - path: src/frontend/tests/unit/hardeningGuide.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 3
+    adds: 4
+    reason: Upstream test for the secure step's text, with the expected name read from the brand config.
+
+  - path: src/frontend/tests/unit/workspaceProjectsEnt1169.mount.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: Upstream test for the steward card, with the expected name read from the brand config.
+
+  - path: src/frontend/tests/unit/workspaceProjectsEnt1236.mount.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 4
+    adds: 5
+    reason: Upstream test for the steward card, with the expected name read from the brand config.
+
+  - path: src/frontend/tests/unit/workspaceProjectsV4.mount.spec.js
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: Upstream test for the steward card, with the expected name read from the brand config.

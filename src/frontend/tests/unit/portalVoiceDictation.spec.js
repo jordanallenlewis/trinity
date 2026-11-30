@@ -24,6 +24,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import { fileURLToPath } from 'url'
 import {
   MIN_RECORDING_BYTES,
@@ -139,7 +140,7 @@ describe('#2212 transcription failures keep the backend’s own words', () => {
 
   it('does not blame the connection when the request reached us', () => {
     expect(transcriptionErrorMessage({ response: { status: 500, data: {} } })).toContain('500')
-    expect(transcriptionErrorMessage({ response: { status: 500, data: {} } })).not.toMatch(/reach Trinity/i)
+    expect(transcriptionErrorMessage({ response: { status: 500, data: {} } })).not.toMatch(new RegExp(`reach ${BRAND.name}`, 'i'))
   })
 
   it('has a distinct line for rate limit, size, and not-configured', () => {
@@ -153,7 +154,7 @@ describe('#2212 transcription failures keep the backend’s own words', () => {
   })
 
   it('names the transport when there was no response', () => {
-    expect(transcriptionErrorMessage(new Error('Network Error'))).toMatch(/reach Trinity/i)
+    expect(transcriptionErrorMessage(new Error('Network Error'))).toMatch(new RegExp(`reach ${BRAND.name}`, 'i'))
   })
 
   it('ignores a non-string detail rather than rendering [object Object]', () => {

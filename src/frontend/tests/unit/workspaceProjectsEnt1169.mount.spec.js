@@ -21,6 +21,7 @@ import ProjectCreateModal from '@/components/portal/projects/ProjectCreateModal.
 import ProjectStewardCard from '@/components/portal/projects/ProjectStewardCard.vue'
 import { stewardSkillHint } from '@/components/portal/projects/projectsUtils'
 import { useProjectsStore } from '@/stores/projects'
+import { BRAND } from '@/brand/brand' // determinity:brand
 
 const ME = 'alice@example.com'
 const OPTIONS = {
@@ -157,7 +158,7 @@ describe('ent#1169 — the Steward card', () => {
 
   it('skills not available on this Trinity are said', () => {
     const w = card(project({ ...AGENT, skill_set: { name: 'project-management', held: false, available: false } }))
-    expect(w.find('[data-testid="project-steward-skills"]').text()).toBe("The project-management skills aren't available on this Trinity yet")
+    expect(w.find('[data-testid="project-steward-skills"]').text()).toBe(`The project-management skills aren't available on this ${BRAND.name} yet`)
   })
 
   it('an unknown read, or an older backend, adds no line', () => {

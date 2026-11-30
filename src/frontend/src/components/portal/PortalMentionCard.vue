@@ -70,7 +70,7 @@
       </BaseCard>
 
       <p class="mt-4 text-[12.5px] text-gray-500 dark:text-gray-400" data-testid="inbox-mention-reach">
-        Tags reach you here, in your Trinity Inbox — no email is sent.
+        Tags reach you here, in your {{ BRAND.name }} Inbox — no email is sent.
       </p>
     </template>
   </div>
@@ -78,6 +78,7 @@
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import BaseButton from '@/components/base/BaseButton.vue'
 import BaseCard from '@/components/base/BaseCard.vue'
 import LoadFailed from '@/components/LoadFailed.vue'

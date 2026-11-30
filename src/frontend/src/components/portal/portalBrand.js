@@ -1,3 +1,5 @@
+import { BRAND } from '@/brand/brand'
+
 /**
  * The Workspace's brand facts (ent#556).
  *
@@ -18,4 +20,5 @@
  * point of the ask. Instance naming and white-labelling are a separate, later
  * call; one constant with one reader is what keeps that call cheap.
  */
-export const WORKSPACE_BRAND_NAME = 'Trinity Workspace'
+// determinity:brand: the name comes from the fork's brand config.
+export const WORKSPACE_BRAND_NAME = BRAND.workspaceName

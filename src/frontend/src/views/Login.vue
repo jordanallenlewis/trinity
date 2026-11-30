@@ -3,11 +3,12 @@
     <div class="max-w-md w-full space-y-8">
       <div>
         <h2 class="mt-6 text-center text-3xl font-extrabold text-gray-900 dark:text-white">
-          Trinity
+          {{ BRAND.name }}
         </h2>
         <p class="mt-2 text-center text-sm text-gray-600 dark:text-gray-400">
           Sign in to manage your agents
         </p>
+        <p class="mt-1 text-center"><PoweredByTrinity /></p>
       </div>
 
       <!-- Loading State (detecting mode or authenticating) -->
@@ -114,7 +115,7 @@
             <!-- Step 1: Enter Email -->
             <div v-if="!codeSent">
               <!-- #3922: the Workspace's code page sent a platform account here. -->
-              <p v-if="workspaceHandoff" data-testid="login-workspace-handoff" :class="[HELP_CLASS, 'mb-4']">This email has a Trinity account. Sign in here to open your Workspace.</p>
+              <p v-if="workspaceHandoff" data-testid="login-workspace-handoff" :class="[HELP_CLASS, 'mb-4']">This email has a {{ BRAND.name }} account. Sign in here to open your Workspace.</p>
               <form @submit.prevent="handleRequestCode" class="space-y-4">
                 <div>
                   <label for="email" class="block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -312,6 +313,8 @@ import { landingAfterSignIn } from '../utils/workspaceOnly'
 import { HELP_CLASS } from '../components/base/fieldClasses'
 import QrCode from '../components/QrCode.vue'
 import BaseButton from '../components/base/BaseButton.vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
+import PoweredByTrinity from '@/brand/PoweredByTrinity.vue'
 
 const router = useRouter()
 const route = useRoute()
