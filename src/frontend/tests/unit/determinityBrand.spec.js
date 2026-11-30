@@ -35,6 +35,7 @@ import PoweredByTrinity from '@/brand/PoweredByTrinity.vue'
 import NavBar from '@/components/NavBar.vue'
 import Login from '@/views/Login.vue'
 import PortalBrand from '@/components/portal/PortalBrand.vue'
+import FirstRunRail from '@/components/onboarding/FirstRunRail.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const raw = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
@@ -157,5 +158,13 @@ describe('the public chat and first-run pages', () => {
     expect(src).toContain('BRAND.name')
     expect(src).toContain('BRAND.mark')
     expect(src).not.toMatch(TRINITY_LOGO)
+  })
+})
+
+describe('the first-run setup rail', () => {
+  it('shows the Determinity name in its heading', () => {
+    wrapper = mount(FirstRunRail, { props: { steps: [], states: {} } })
+    expect(wrapper.text()).toContain(`Set up ${BRAND.name}`)
+    expect(wrapper.text()).not.toContain('Set up Trinity')
   })
 })

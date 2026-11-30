@@ -181,3 +181,10 @@ edits:
     removes: 1
     adds: 2
     reason: Upstream's test for the Workspace hand-off line, with the expected name read from the brand config.
+
+  - path: src/frontend/src/components/onboarding/FirstRunRail.vue
+    kind: fork
+    marker: "determinity:brand"
+    removes: 1
+    adds: 2
+    reason: The first-run setup rail's heading uses the brand name.
