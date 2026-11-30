@@ -427,7 +427,7 @@
          lesson); only the accessible name changes. -->
     <div class="shrink-0 border-t border-gray-200 dark:border-gray-800 p-3 flex items-center gap-2">
       <div class="min-w-0 flex-1">
-        <div class="text-xs" :class="META_INK">{{ isPlatformSession ? 'Signed in to Trinity' : 'Signed in' }}</div>
+        <div class="text-xs" :class="META_INK">{{ isPlatformSession ? `Signed in to ${BRAND.name}` : 'Signed in' }}</div>
         <div class="text-sm truncate" :title="clientEmail">{{ clientEmail }}</div>
       </div>
       <!-- ent#621: the keys are only discoverable if something shows them, and
@@ -464,6 +464,7 @@ import PortalAvatar from './PortalAvatar.vue'
 import PortalKeyCap from './PortalKeyCap.vue'
 import ChatRow from './PortalChatRow.vue'
 import PortalBrand from './PortalBrand.vue'
+import { BRAND } from '@/brand/brand' // determinity:brand
 import PortalInboxRow from './PortalInboxRow.vue'
 import PortalSkeleton from './PortalSkeleton.vue'
 import InlineError from '@/components/InlineError.vue'

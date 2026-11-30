@@ -115,7 +115,7 @@
             <!-- Step 1: Enter Email -->
             <div v-if="!codeSent">
               <!-- #3922: the Workspace's code page sent a platform account here. -->
-              <p v-if="workspaceHandoff" data-testid="login-workspace-handoff" :class="[HELP_CLASS, 'mb-4']">This email has a Trinity account. Sign in here to open your Workspace.</p>
+              <p v-if="workspaceHandoff" data-testid="login-workspace-handoff" :class="[HELP_CLASS, 'mb-4']">This email has a {{ BRAND.name }} account. Sign in here to open your Workspace.</p>
               <form @submit.prevent="handleRequestCode" class="space-y-4">
                 <div>
                   <label for="email" class="block text-sm font-medium text-gray-700 dark:text-gray-300">

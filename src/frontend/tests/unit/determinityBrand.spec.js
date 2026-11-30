@@ -146,3 +146,16 @@ describe('the page shell', () => {
     expect(JSON.stringify(manifest)).not.toMatch(TRINITY_LOGO)
   })
 })
+
+describe('the public chat and first-run pages', () => {
+  // @source-text-pin: both pages need a live backend to mount, so the check is
+  // that each one takes its name and mark from the brand config and carries no
+  // Trinity logo file.
+  it.each(['PublicChat', 'SetupPassword'])('%s reads the name and mark from the brand config', (name) => {
+    const src = raw(`../../src/views/${name}.vue`)
+    expect(src).toContain("from '@/brand/brand'")
+    expect(src).toContain('BRAND.name')
+    expect(src).toContain('BRAND.mark')
+    expect(src).not.toMatch(TRINITY_LOGO)
+  })
+})
