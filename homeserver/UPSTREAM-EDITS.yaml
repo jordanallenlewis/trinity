@@ -111,7 +111,7 @@ edits:
     kind: fork
     marker: "determinity:brand"
     removes: 3
-    adds: 6
+    adds: 10
     reason: Nav bar name and mark from the brand config, plus the Powered by Trinity credit.
 
   - path: src/frontend/src/views/Login.vue
