@@ -233,4 +233,16 @@ describe('arrangeOrgChart stays inside the lattice the loader accepts', () => {
       expect(inside(l), `seed ${seed}`).toBe(true)
     }
   })
+
+  it('moves a full-width chart past an info tile without leaving the lattice', () => {
+    // 31 trees of one tile, one empty column between: exactly ORG_CHART_COLS wide.
+    const agents = Array.from({ length: 31 }, (_, i) => agent(`t${String(i).padStart(2, '0')}`, 'ghost'))
+    const l = arrange(agents, { 'widget:w': { c: 0, r: 0 } })
+    const cols = Object.entries(l).filter(([k]) => !k.startsWith('widget:')).map(([, p]) => p.c)
+    expect(Math.max(...cols) - Math.min(...cols) + 1).toBe(ORG_CHART_COLS)
+    expect(l['widget:w']).toEqual({ c: 0, r: 0 })
+    expect(Math.max(...cols)).toBeLessThanOrEqual(COORD_LIMIT)
+    expect(Object.values(l).every((p) => Math.abs(p.c) <= COORD_LIMIT && Math.abs(p.r) <= COORD_LIMIT)).toBe(true)
+    expect(new Set(Object.values(l).map((p) => `${p.c},${p.r}`)).size).toBe(Object.keys(l).length)
+  })
 })
