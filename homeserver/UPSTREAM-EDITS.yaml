@@ -147,7 +147,7 @@ edits:
     kind: fork
     marker: "Grid reporting lines point report -> manager"
     removes: 0
-    adds: 252
+    adds: 213
     reason: End-to-end test for the arrow direction, the legend and both connect ports. It lists with the other fork-added grid spec.
 
   - path: docs/memory/requirements/core-agent.md

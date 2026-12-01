@@ -1,59 +1,20 @@
 import { test, expect } from '@playwright/test'
-import { clearBrowserGridState, resetServerGridPrefs } from './helpers/grid-prefs.js'
+import { clearBrowserGridState } from './helpers/grid-prefs.js'
+import { gotoGridWithStandIns as gotoStandIns } from './helpers/org-stand-ins.js'
 
 /**
  * Grid reporting lines point report -> manager (the head sits on the manager).
  *
  * A live stack only guarantees `trinity-system`, and a reporting line needs
- * two tiles. So the roster response is extended in the browser with two
- * stand-in agents and their tag writes are answered locally: the spec drives
- * the real gestures and reads the real tag PUT the app sends, while nothing is
- * written to the live fleet (so there is nothing to clean up; the grid prefs
- * are reset like every other grid spec).
+ * two tiles, so two stand-in agents are added in the browser (see
+ * helpers/org-stand-ins.js).
  */
 
 const BOSS = 'e2e-direction-boss'
 const REP = 'e2e-direction-rep'
 
-async function gotoGridWithStandIns(page) {
-  const writes = []
-  const tags = { [BOSS]: [], [REP]: [] }
-
-  await page.route(/\/api\/agents(\?.*)?$/, async (route) => {
-    if (route.request().method() !== 'GET') return route.continue()
-    const res = await route.fetch()
-    const roster = await res.json()
-    const base = roster.find((a) => a.name === 'trinity-system') || roster[0]
-    const standIn = (name) => ({
-      ...base,
-      name,
-      label: null,
-      is_system: false,
-      status: 'stopped',
-      tags: tags[name],
-    })
-    await route.fulfill({
-      response: res,
-      json: [...roster.filter((a) => a.name !== BOSS && a.name !== REP), standIn(BOSS), standIn(REP)],
-    })
-  })
-  await page.route(/\/api\/agents\/e2e-direction-[a-z]+\/tags$/, async (route) => {
-    const req = route.request()
-    if (req.method() !== 'PUT') return route.continue()
-    const name = req.url().split('/api/agents/')[1].split('/')[0]
-    const body = req.postDataJSON()
-    writes.push({ name, tags: body.tags })
-    tags[name] = body.tags
-    await route.fulfill({ json: { tags: body.tags } })
-  })
-
-  await page.goto('/')
-  await resetServerGridPrefs(page)
-  await page.getByRole('button', { name: 'grid', exact: true }).click()
-  await expect(page.locator('.fleet-canvas')).toBeVisible()
-  await expect(page.locator(`.gv-tile[data-agent="${BOSS}"]`)).toBeVisible({ timeout: 15000 })
-  await expect(page.locator(`.gv-tile[data-agent="${REP}"]`)).toBeVisible()
-  return { writes, tags }
+function gotoGridWithStandIns(page) {
+  return gotoStandIns(page, { names: [BOSS, REP] })
 }
 
 /** Centre of a tile in viewport coordinates. */
