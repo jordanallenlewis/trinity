@@ -527,4 +527,193 @@ test.describe('grid drag gestures end cleanly', () => {
       await expect(page.locator('.gv-wire')).toHaveCount(edges)
     })
   })
+
+  test.describe('type-to-filter active', () => {
+    const pill = (page) => page.getByTestId('filter-pill')
+    const pillInput = (page) => pill(page).getByRole('textbox', { name: 'Filter agents' })
+    async function openFilter(page, query) {
+      await page.keyboard.press('/')
+      await expect(pillInput(page)).toBeFocused()
+      await page.keyboard.type(query)
+      await expect(page.locator('.gv-tile[data-agent="trinity-system"]')).toBeVisible()
+    }
+
+    test('@smoke a mouse pan still pans while the filter is open', async ({ page }) => {
+      await gotoGrid(page)
+      await openFilter(page, 'trinity')
+      const [x, y] = await emptyPoint(page)
+      const before = await world(page)
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x - 90, y - 40, { steps: 6 })
+      await page.mouse.up()
+      const after = await world(page)
+      expect(after.x - before.x).toBeCloseTo(-90, 0)
+      expect(after.y - before.y).toBeCloseTo(-40, 0)
+      await expect(page.locator('.fleet-canvas.panning')).toHaveCount(0)
+    })
+
+    test('@smoke a touch pan still pans while the filter is open', async ({ page }) => {
+      await gotoGrid(page)
+      await openFilter(page, 'trinity')
+      const [x, y] = await emptyPoint(page)
+      const before = await world(page)
+      const pad = await touchPad(page)
+      await pad.start(x, y)
+      for (let i = 1; i <= 5; i++) await pad.move(x - 18 * i, y - 8 * i)
+      await pad.end()
+      const after = await world(page)
+      expect(after.x - before.x).toBeCloseTo(-90, 0)
+      await expect(page.locator('.fleet-canvas.panning')).toHaveCount(0)
+    })
+
+    test('@smoke a tile still moves while the filter is open', async ({ page }) => {
+      await gotoGrid(page)
+      await openFilter(page, 'trinity')
+      const tile = page.locator('.gv-tile[data-agent="trinity-system"]')
+      const home = await tileTransform(page, 'trinity-system')
+      const [x, y] = await center(tile)
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + 300, y + 200, { steps: 6 })
+      await expect(page.locator('.gv-tile.dragging')).toHaveCount(1)
+      await page.mouse.up()
+      await expect.poll(() => tileTransform(page, 'trinity-system'), { timeout: 5000 }).not.toBe(home)
+    })
+
+    test('@smoke filtering the dragged tile out mid-drag ends the drag', async ({ page }) => {
+      await gotoGrid(page)
+      await openFilter(page, 'trinity')
+      const tile = page.locator('.gv-tile[data-agent="trinity-system"]')
+      const [x, y] = await center(tile)
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + 300, y + 200, { steps: 6 })
+      await expect(page.locator('.gv-tile.dragging')).toHaveCount(1)
+      await page.keyboard.type('zzzz-no-such-agent')
+      await expect(page.locator('.gv-tile.dragging')).toHaveCount(0)
+      await page.mouse.up()
+      // Clearing the filter brings the tile back, in place and not stuck to the pointer.
+      await page.keyboard.press('Escape')
+      await expect(tile).toBeVisible()
+      await page.mouse.move(x - 200, y + 100, { steps: 4 })
+      await expect(page.locator('.gv-tile.dragging')).toHaveCount(0)
+      await expect(page.locator('.fleet-canvas.panning')).toHaveCount(0)
+    })
+  })
+
+  test.describe('press on a control inside a tile', () => {
+    // The System Dashboard link is a .nodrag control on the trinity-system tile
+    // (a fleet always has it). A press-drag that starts on it is neither a tile
+    // move nor a pan.
+    const link = (page) =>
+      page.locator('.gv-tile[data-agent="trinity-system"] .nodrag').filter({ hasText: 'System Dashboard' })
+
+    test('@smoke a mouse press-drag from the control neither moves the tile nor pans', async ({ page }) => {
+      await gotoGrid(page)
+      const home = await tileTransform(page, 'trinity-system')
+      const before = await world(page)
+      const [x, y] = await center(link(page))
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + 200, y + 120, { steps: 6 })
+      await expect(page.locator('.gv-tile.dragging')).toHaveCount(0)
+      await expect(page.locator('.fleet-canvas.panning')).toHaveCount(0)
+      await page.mouse.up()
+      expect(await tileTransform(page, 'trinity-system')).toBe(home)
+      expect(await world(page)).toEqual(before)
+    })
+
+    test('@smoke a touch press-drag from the control neither moves the tile nor pans', async ({ page }) => {
+      await gotoGrid(page)
+      const home = await tileTransform(page, 'trinity-system')
+      const before = await world(page)
+      const [x, y] = await center(link(page))
+      const pad = await touchPad(page)
+      await pad.start(x, y)
+      for (let i = 1; i <= 5; i++) await pad.move(x + 40 * i, y + 24 * i)
+      await expect(page.locator('.gv-tile.dragging')).toHaveCount(0)
+      await expect(page.locator('.fleet-canvas.panning')).toHaveCount(0)
+      await pad.end()
+      expect(await tileTransform(page, 'trinity-system')).toBe(home)
+      expect(await world(page)).toEqual(before)
+    })
+
+    test('@smoke a plain click on the control still opens its page', async ({ page }) => {
+      await gotoGrid(page)
+      await link(page).click()
+      await expect(page).toHaveURL(/\/(system-agent|agents\/trinity-system)/)
+    })
+  })
+
+  test.describe('after the Tiles menu was opened and closed', () => {
+    const tilesButton = (page) => page.getByRole('button', { name: /^Tiles/ })
+
+    async function panWorks(page) {
+      const [x, y] = await emptyPoint(page)
+      const before = await world(page)
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x - 70, y - 30, { steps: 5 })
+      await page.mouse.up()
+      const after = await world(page)
+      expect(after.x - before.x).toBeCloseTo(-70, 0)
+      expect(after.y - before.y).toBeCloseTo(-30, 0)
+      await expect(page.locator('.fleet-canvas.panning')).toHaveCount(0)
+    }
+
+    test('@smoke panning works after the menu was closed with its own button', async ({ page }) => {
+      await gotoGrid(page)
+      await tilesButton(page).click()
+      await expect(tilesButton(page)).toHaveAttribute('aria-expanded', 'true')
+      await tilesButton(page).click()
+      await expect(tilesButton(page)).toHaveAttribute('aria-expanded', 'false')
+      await panWorks(page)
+    })
+
+    test('@smoke panning works after a press on the canvas closed the menu', async ({ page }) => {
+      await gotoGrid(page)
+      await tilesButton(page).click()
+      await expect(tilesButton(page)).toHaveAttribute('aria-expanded', 'true')
+      // The press that closes the menu is itself a pan.
+      await panWorks(page)
+      await expect(tilesButton(page)).toHaveAttribute('aria-expanded', 'false')
+      await panWorks(page)
+    })
+  })
+
+  test.describe('a second finger during a tile drag', () => {
+    test('@smoke the tile keeps following the first finger and the canvas does not pan', async ({ page }) => {
+      await gotoGrid(page)
+      const tile = page.locator('.gv-tile[data-agent="trinity-system"]')
+      const [x, y] = await center(tile)
+      const home = await tileTransform(page, 'trinity-system')
+      const pad = await touchPad(page)
+      await pad.start(x, y, 1)
+      for (let i = 1; i <= 4; i++) await pad.move(x + 40 * i, y + 20 * i, 1)
+      await expect(page.locator('.gv-tile.dragging')).toHaveCount(1)
+      const [ex, ey] = await emptyPoint(page)
+      const worldBefore = await world(page)
+      await pad.raw('touchStart', [[x + 160, y + 80, 1], [ex, ey, 2]])
+      await pad.raw('touchMove', [[x + 160, y + 80, 1], [ex - 200, ey - 150, 2]])
+      await page.waitForTimeout(150)
+      await expect(page.locator('.fleet-canvas.panning')).toHaveCount(0)
+      expect(await world(page)).toEqual(worldBefore)
+      const during = await tileTransform(page, 'trinity-system')
+      await pad.raw('touchMove', [[x + 200, y + 100, 1], [ex - 260, ey - 190, 2]])
+      await page.waitForTimeout(150)
+      // Still the same tile, still following finger one only.
+      await expect(page.locator('.gv-tile.dragging')).toHaveCount(1)
+      const later = await tileTransform(page, 'trinity-system')
+      expect(later).not.toBe(during)
+      expect(later).toMatch(/translate\(([-\d.]+)px, ([-\d.]+)px\)/)
+      const m = later.match(/translate\(([-\d.]+)px, ([-\d.]+)px\)/)
+      const d = during.match(/translate\(([-\d.]+)px, ([-\d.]+)px\)/)
+      expect(+m[1] - +d[1]).toBeGreaterThan(0)
+      await pad.end()
+      await expect(page.locator('.gv-tile.dragging')).toHaveCount(0)
+      expect(await world(page)).toEqual(worldBefore)
+      expect(home).toBeTruthy()
+    })
+  })
 })

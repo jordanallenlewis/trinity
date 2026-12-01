@@ -107,7 +107,7 @@ edits:
     kind: fork
     marker: "Grid drag gestures must always end cleanly."
     removes: 0
-    adds: 530
+    adds: 719
     reason: The end-to-end tests for the grid drag reliability fixes (FleetGrid.vue and useOrgOverlay.js above).
 
   - path: src/frontend/e2e/grid-pan-native-drag.spec.js
