@@ -265,7 +265,7 @@ test.describe('grid drag gestures end cleanly', () => {
       await page.mouse.up({ button: 'right' })
     })
 
-    test('a press 9px above a tile starts no connect', async ({
+    test('@smoke a press 9px above a tile starts no connect', async ({
       page,
     }) => {
       await gotoGrid(page)
@@ -619,7 +619,7 @@ test.describe('grid drag gestures end cleanly', () => {
       await expect(page.locator('.gv-wire')).toHaveCount(edges)
     })
 
-    test('a press on a line released outside the canvas does not pan on the next move', async ({
+    test('@smoke a press on a line released outside the canvas does not pan on the next move', async ({
       page,
     }) => {
       await openWithLine(page)
@@ -640,7 +640,7 @@ test.describe('grid drag gestures end cleanly', () => {
       await page.mouse.up()
     })
 
-    test('a bare mouse move with no button held ends a pending line press', async ({ page }) => {
+    test('@smoke a bare mouse move with no button held ends a pending line press', async ({ page }) => {
       await openWithLine(page)
       const [x, y] = await wireMid(page)
       await page.mouse.move(x, y)

@@ -431,6 +431,7 @@ import {
   widgetIdFromKey,
 } from '@/utils/gridWidgets'
 import { zoneAt, nearestEdgeAt } from '@/utils/gridOrg'
+import { createWirePress } from '@/composables/useWirePress'
 import { useOrgOverlay } from '@/composables/useOrgOverlay'
 
 /**
@@ -1049,12 +1050,12 @@ function onCanvasPointerDown(e) {
   if (e.button > 0) return
   // A second touch during a tile drag must not start a pan (multi-touch).
   if (isPanning.value || draggingName.value) return
-  wirePanned = false
+  wire.reset()
   // A press on a reporting line is a click (remove) until it travels: pointer
   // capture now would retarget the click away from the line, so the pan starts
   // only once the pointer has moved.
   if (e.target.closest('.gv-wire-hit')) {
-    wirePress = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    wire.begin(e)
     return
   }
   // A press on the canvas is a pan, never the start of a browser drag. If any
@@ -1076,9 +1077,7 @@ function beginPan(e) {
 }
 
 // The line's own click removes it; a press that turned into a pan must not.
-let wirePress = null
-let wirePanned = false
-const WIRE_PAN_SLOP = 4
+const wire = createWirePress()
 
 // Half of the .gv-wire-hit stroke width: how far from a line a press still
 // belongs to it.
@@ -1097,10 +1096,7 @@ function wireUnderPointer(edge, ev) {
 }
 
 function onWireClick(edge, ev) {
-  if (wirePanned) {
-    wirePanned = false
-    return
-  }
+  if (wire.swallowClick()) return
   removeEdge(wireUnderPointer(edge, ev))
 }
 
@@ -1118,18 +1114,12 @@ function onCanvasDragStart(e) {
 // the canvas or the window, a native menu) must not leave the next bare move
 // panning: any release anywhere ends the press.
 function onWindowPointerEnd(e) {
-  if (wirePress && e.pointerId === wirePress.id) wirePress = null
+  wire.end(e)
 }
 
 function onCanvasPointerMove(e) {
-  if (wirePress && e.pointerType === 'mouse' && e.buttons === 0) wirePress = null
-  if (wirePress && e.pointerId === wirePress.id && !isPanning.value) {
-    if (Math.hypot(e.clientX - wirePress.x, e.clientY - wirePress.y) < WIRE_PAN_SLOP) return
-    const origin = { pointerId: e.pointerId, clientX: wirePress.x, clientY: wirePress.y }
-    wirePress = null
-    wirePanned = true
-    beginPan(origin)
-  }
+  const origin = wire.move(e, isPanning.value)
+  if (origin) beginPan(origin)
   if (!isPanning.value || e.pointerId !== panPointerId) return
   vtx.value += e.clientX - panLastX
   vty.value += e.clientY - panLastY
@@ -1138,7 +1128,7 @@ function onCanvasPointerMove(e) {
 }
 
 function endPan(e) {
-  if (!e || e.pointerId === wirePress?.id) wirePress = null
+  wire.end(e)
   if (e && e.pointerId !== panPointerId) return
   isPanning.value = false
   panPointerId = null
