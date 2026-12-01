@@ -1,0 +1,122 @@
+import { describe, it, expect } from 'vitest'
+import { arrangeOrgChart, computeEdges, routeOrgEdges } from '@/utils/gridOrg'
+import { CELL_W, CELL_H, GAP_X, GAP_Y, cellXY } from '@/utils/gridLayout'
+import { agent, randomFleet } from './helpers/orgFleets'
+
+const rectOf = (p) => {
+  const [x, y] = cellXY(p.c, p.r)
+  return { x0: x, y0: y, x1: x + CELL_W, y1: y + CELL_H }
+}
+
+/** Closed-rect intersection of an axis-aligned segment, as a list of its end points. */
+function hits(a, b, r) {
+  const lo = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) }
+  const hi = { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) }
+  const x0 = Math.max(lo.x, r.x0)
+  const x1 = Math.min(hi.x, r.x1)
+  const y0 = Math.max(lo.y, r.y0)
+  const y1 = Math.min(hi.y, r.y1)
+  if (x0 > x1 || y0 > y1) return null
+  return { x0, x1, y0, y1 }
+}
+
+/** Fails when a segment touches any tile other than at the edge's two attach points. */
+function assertClear(edge, layout, label) {
+  const pts = edge.points
+  const first = pts[0]
+  const last = pts[pts.length - 1]
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i]
+    const b = pts[i + 1]
+    expect(a.x === b.x || a.y === b.y, `${label}: segment ${i} not axis-aligned`).toBe(true)
+    for (const [k, p] of Object.entries(layout)) {
+      const h = hits(a, b, rectOf(p))
+      if (!h) continue
+      const single = h.x0 === h.x1 && h.y0 === h.y1
+      const atAttach =
+        single && ((h.x0 === first.x && h.y0 === first.y) || (h.x0 === last.x && h.y0 === last.y))
+      expect(atAttach, `${label}: ${edge.id} segment ${i} touches tile ${k}`).toBe(true)
+    }
+  }
+}
+
+function inGap(pt, other) {
+  // Every interior vertex sits strictly inside a row gap and/or a column gap.
+  const gx = ((pt.x % (CELL_W + GAP_X)) + CELL_W + GAP_X) % (CELL_W + GAP_X)
+  const gy = ((pt.y % (CELL_H + GAP_Y)) + CELL_H + GAP_Y) % (CELL_H + GAP_Y)
+  return { inColGap: gx > CELL_W && gx < CELL_W + GAP_X, inRowGap: gy > CELL_H && gy < CELL_H + GAP_Y, other }
+}
+
+describe('routeOrgEdges', () => {
+  const agents = [agent('boss'), agent('a', 'boss'), agent('b', 'boss'), agent('c', 'a')]
+  const layout = arrangeOrgChart(agents, null)
+
+  it('draws report top centre to manager bottom centre with the head at the manager', () => {
+    const edges = routeOrgEdges(layout, agents)
+    expect(edges.map((e) => e.id).sort()).toEqual(['a→boss', 'b→boss', 'c→a'])
+    const e = edges.find((x) => x.id === 'a→boss')
+    const [rx, ry] = cellXY(layout.a.c, layout.a.r)
+    const [mx, my] = cellXY(layout.boss.c, layout.boss.r)
+    expect(e.points[0]).toEqual({ x: rx + CELL_W / 2, y: ry })
+    expect(e.points.at(-1)).toEqual({ x: mx + CELL_W / 2, y: my + CELL_H })
+    const tip = e.ah.match(/^M (-?[\d.]+) (-?[\d.]+)/)
+    expect([Number(tip[1]), Number(tip[2])]).toEqual([e.points.at(-1).x, e.points.at(-1).y])
+    expect(e.angle).toBe(-90)
+  })
+
+  it('keeps every segment axis-aligned and every bend inside a lattice gap', () => {
+    for (const e of routeOrgEdges(layout, agents)) {
+      assertClear(e, layout, 'tree')
+      for (const p of e.points.slice(1, -1)) {
+        const g = inGap(p)
+        expect(g.inRowGap || g.inColGap).toBe(true)
+      }
+    }
+  })
+
+  it('siblings of one manager share one bus', () => {
+    const edges = routeOrgEdges(layout, agents)
+    const ys = edges.filter((e) => e.manager === 'boss' && e.points.length === 4).map((e) => e.points[1].y)
+    expect(ys.length).toBeGreaterThan(0)
+    expect(new Set(ys).size).toBe(1)
+  })
+
+  it('separates parallel buses of different managers in one row gap', () => {
+    const fleet = [agent('m1'), agent('m2'), agent('x', 'm1'), agent('y', 'm2'), agent('z', 'm1', 'm2')]
+    const l = arrangeOrgChart(fleet, null)
+    const edges = routeOrgEdges(l, fleet)
+    for (const e of edges) assertClear(e, l, 'parallel')
+  })
+
+  it('computeEdges uses the router only when asked, and only for straight', () => {
+    expect(computeEdges(layout, agents, 'straight', { routed: true })[0].routed).toBe(true)
+    expect(computeEdges(layout, agents, 'straight')[0].routed).toBeUndefined()
+    expect(computeEdges(layout, agents, 'curved', { routed: true })[0].routed).toBeUndefined()
+    expect(computeEdges(layout, agents, 'direct', { routed: true })[0].routed).toBeUndefined()
+  })
+
+  it('routes wrapped fan-out rows through a side trunk', () => {
+    const kids = Array.from({ length: 13 }, (_, i) => agent(`k${String(i).padStart(2, '0')}`, 'boss'))
+    const fleet = [agent('boss'), ...kids]
+    const l = arrangeOrgChart(fleet, null)
+    const edges = routeOrgEdges(l, fleet)
+    expect(edges).toHaveLength(13)
+    for (const e of edges) assertClear(e, l, 'fanout')
+  })
+})
+
+describe('routeOrgEdges properties (200 seeded fleets)', () => {
+  it('no segment of any line touches a tile except at its own attach points', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const { agents, widgets } = randomFleet(seed)
+      const l = arrangeOrgChart(agents, null, widgets)
+      const edges = routeOrgEdges(l, agents)
+      const expected = new Set()
+      for (const a of agents) {
+        for (const m of a.tags.map((t) => t.slice(11))) if (m !== a.name && l[m]) expected.add(`${a.name}→${m}`)
+      }
+      expect(new Set(edges.map((e) => e.id)), `seed ${seed}`).toEqual(expected)
+      for (const e of edges) assertClear(e, l, `seed ${seed}`)
+    }
+  })
+})

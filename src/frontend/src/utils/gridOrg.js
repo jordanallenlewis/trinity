@@ -347,8 +347,12 @@ function rectExit(cx, cy, tx, ty) {
  * exits it). Edges whose endpoint isn't placed (dangling tag, filtered
  * roster) are skipped. `style` is one of LINE_STYLES (default curved).
  */
-export function computeEdges(layout, agents, style = DEFAULT_LINE_STYLE) {
+export function computeEdges(layout, agents, style = DEFAULT_LINE_STYLE, opts = null) {
   const st = normalizeLineStyle(style)
+  // While the board is org-arranged, Straight uses the lattice-gap router so
+  // no line crosses a tile. Curved and Direct stay the user's choice and may
+  // cross tiles; outside org layout Straight keeps its shared-trunk elbow shape.
+  if (st === 'straight' && opts && opts.routed) return routeOrgEdges(layout, agents)
   const placed = new Set(Object.keys(layout))
   const raw = []
   for (const a of agents) {
@@ -810,4 +814,140 @@ export function arrangeOrgChart(agents, meta, layout = null) {
   }
   for (const [n, c, r] of chart) out[n] = { c: c + oc, r: r + or_ }
   return out
+}
+
+/* ------------------------------------------------------------------ *
+ * Org-layout line router (Straight while the board is org-arranged).
+ *
+ * Every segment lies in a lattice gap: horizontal runs inside a row gap
+ * (GAP_Y tall), vertical runs inside a column gap (GAP_X wide); the only
+ * pieces that touch a tile are the two vertical stubs, which end on the
+ * report's top centre and the manager's bottom centre. So no segment can
+ * cross a tile rect, agent or info tile, whatever the layout.
+ *
+ *   report one row under its manager -> one bus in the row gap between them,
+ *     shared by all siblings of that manager;
+ *   anything else (second managers, loops, wrapped fan-out rows) -> up into
+ *     the gap above the report, sideways, a trunk up or down a neighbouring
+ *     column gap, then into the gap below the manager.
+ * Runs that share a channel get separate lanes (small offsets inside the
+ * gap) unless they belong to the same bus.
+ * ------------------------------------------------------------------ */
+
+const CELL_PX_W = CELL_W + GAP_X
+const CELL_PX_H = CELL_H + GAP_Y
+const centreX = (c) => c * CELL_PX_W + CELL_W / 2
+const rowTop = (r) => r * CELL_PX_H
+const rowBottom = (r) => r * CELL_PX_H + CELL_H
+
+/** Lane spacing: runs closer than this along a channel share a lane only if one bus. */
+const LANE_MARGIN = 8
+
+export function routeOrgEdges(layout, agents) {
+  const edges = []
+  const seen = new Set()
+  for (const a of agents) {
+    const rp = layout[a.name]
+    if (!rp) continue
+    for (const manager of managersOf(a)) {
+      const mp = layout[manager]
+      if (manager === a.name || !mp) continue
+      const id = `${a.name}→${manager}`
+      if (seen.has(id)) continue
+      seen.add(id)
+      edges.push({ id, report: a.name, manager, rp, mp })
+    }
+  }
+  const lanes = new Map() // `${chan}|${key}` -> lane
+  const lane = (kind, idx, key, lo, hi) => {
+    const k = `${kind}${idx}|${key}`
+    let l = lanes.get(k)
+    if (!l) {
+      l = { kind, idx, key, lo, hi, slot: 0, n: 1, id: k }
+      lanes.set(k, l)
+    } else {
+      l.lo = Math.min(l.lo, lo)
+      l.hi = Math.max(l.hi, hi)
+    }
+    return l
+  }
+  for (const e of edges) {
+    const rx = centreX(e.rp.c)
+    const mx = centreX(e.mp.c)
+    e.rx = rx
+    e.mx = mx
+    const gA = e.rp.r - 1
+    const gB = e.mp.r
+    if (gA === gB) {
+      e.kind = 'bus'
+      if (rx !== mx) e.bus = lane('h', gB, `bus:${e.manager}`, Math.min(rx, mx), Math.max(rx, mx))
+    } else {
+      e.kind = 'trunk'
+      const k = e.mp.c > e.rp.c ? e.rp.c : e.rp.c - 1
+      const xT = k * CELL_PX_W + CELL_W + GAP_X / 2
+      e.k = k
+      const yAc = rowBottom(gA) + GAP_Y / 2
+      const yBc = rowBottom(gB) + GAP_Y / 2
+      e.a = lane('h', gA, `a:${e.id}`, Math.min(rx, xT), Math.max(rx, xT))
+      e.v = lane('v', k, `v:${e.id}`, Math.min(yAc, yBc), Math.max(yAc, yBc))
+      e.b = lane('h', gB, `bus:${e.manager}`, Math.min(xT, mx), Math.max(xT, mx))
+    }
+  }
+  // Greedy lane assignment per channel, in a fixed order.
+  const chans = new Map()
+  for (const l of lanes.values()) {
+    const c = `${l.kind}${l.idx}`
+    if (!chans.has(c)) chans.set(c, [])
+    chans.get(c).push(l)
+  }
+  for (const list of chans.values()) {
+    list.sort((x, y) => x.lo - y.lo || x.hi - y.hi || (x.key < y.key ? -1 : x.key > y.key ? 1 : 0))
+    const ends = []
+    for (const l of list) {
+      let i = ends.findIndex((hi) => l.lo > hi + LANE_MARGIN)
+      if (i < 0) i = ends.length
+      ends[i] = l.hi
+      l.slot = i
+    }
+    for (const l of list) l.n = ends.length
+  }
+  const pos = (l) => {
+    const f = (l.slot + 1) / (l.n + 1)
+    return l.kind === 'h'
+      ? r2(rowBottom(l.idx) + GAP_Y * f)
+      : r2(l.idx * CELL_PX_W + CELL_W + GAP_X * f)
+  }
+  return edges.map((e) => {
+    const top = rowTop(e.rp.r)
+    const bot = rowBottom(e.mp.r)
+    let pts
+    if (e.kind === 'bus') {
+      pts = e.bus
+        ? [[e.rx, top], [e.rx, pos(e.bus)], [e.mx, pos(e.bus)], [e.mx, bot]]
+        : [[e.rx, top], [e.mx, bot]]
+    } else {
+      const xT = pos(e.v)
+      pts = [
+        [e.rx, top], [e.rx, pos(e.a)], [xT, pos(e.a)],
+        [xT, pos(e.b)], [e.mx, pos(e.b)], [e.mx, bot],
+      ]
+    }
+    // Drop repeated points so every segment has length.
+    pts = pts.filter((p, i) => i === 0 || p[0] !== pts[i - 1][0] || p[1] !== pts[i - 1][1])
+    const cmd = (list) => list.map((p, i) => `${i ? 'L' : 'M'} ${p[0]} ${p[1]}`).join(' ')
+    const own = pts.length > 2 ? pts.slice(0, -1) : pts
+    const d = cmd(pts)
+    return {
+      id: e.id,
+      manager: e.manager,
+      report: e.report,
+      d,
+      hit: cmd(own),
+      ah: arrowheadPath(e.mx, bot, true, -1),
+      mid: { x: e.rx, y: r2((top + pts[1][1]) / 2) },
+      angle: -90,
+      routed: true,
+      points: pts.map(([x, y]) => ({ x, y })),
+    }
+  })
 }
