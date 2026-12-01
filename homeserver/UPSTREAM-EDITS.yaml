@@ -92,9 +92,10 @@ edits:
     marker: "function onWireClick(edge) {"
     marker: "Reporting line (report → manager)"
     marker: "Line style"
-    removes: 36
-    adds: 290
-    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below. The same file also carries the fork's grid org-line changes (arrows point report to manager, a top and a bottom connect port); those stay when the pan fix is dropped. Also the fork's drag reliability fixes (a cancelled tile drag, window blur, wheel and pinch zoom, pan after a mid-pan zoom, pan from a reporting line); they go with grid-drag-reliability.spec.js.
+    marker: "Arrange: Org chart"
+    removes: 38
+    adds: 366
+    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below. The same file also carries the fork's grid org-line changes (arrows point report to manager, a top and a bottom connect port); those stay when the pan fix is dropped. Also the Org chart arrange button and Keep arranged switch (Straight uses the gap router while the board is org-arranged). Also the fork's drag reliability fixes (a cancelled tile drag, window blur, wheel and pinch zoom, pan after a mid-pan zoom, pan from a reporting line); they go with grid-drag-reliability.spec.js.
 
   - path: src/frontend/src/composables/useOrgOverlay.js
     kind: fork
@@ -103,9 +104,10 @@ edits:
     marker: "function cancelZoneDrag() {"
     marker: "async function commitConnect"
     marker: "const lineStyle = computed"
-    removes: 47
-    adds: 172
-    reason: The reporting-line drag and the department block move end on pointercancel, window blur and Escape, ignore a second pointer and a non-primary button (grid-drag-reliability.spec.js). Grid reporting lines point report to manager; both connect ports share one write path and a keyboard route; the line style preference feeds the wire and draft geometry.
+    marker: "function arrangeOrgNow() {"
+    removes: 48
+    adds: 268
+    reason: The reporting-line drag and the department block move end on pointercancel, window blur and Escape, ignore a second pointer and a non-primary button (grid-drag-reliability.spec.js). Grid reporting lines point report to manager; both connect ports share one write path and a keyboard route; the line style preference feeds the wire and draft geometry. Arrange: Org chart and Keep arranged, with one Undo for layout, style and switch.
 
   - path: src/frontend/e2e/grid-drag-reliability.spec.js
     kind: fork
@@ -128,7 +130,7 @@ edits:
     marker: "export function arrangeOrgChart"
     marker: "export function routeOrgEdges"
     removes: 42
-    adds: 597
+    adds: 605
     reason: Grid reporting-line geometry: the wire and draft run report to manager with the head on the manager; helpers say which end is the manager for each port; edgePath draws curved, straight (shared trunk) or direct lines and normalizeOrgPrefs reads the saved style.
 
   - path: src/frontend/tests/unit/gridOrg.spec.js
@@ -144,6 +146,20 @@ edits:
     removes: 0
     adds: 181
     reason: Unit and property tests for the org chart arrange (Arrange: Org chart).
+
+  - path: src/frontend/tests/unit/gridOrgChartStore.spec.js
+    kind: fork
+    marker: "Arrange: Org chart, store + overlay contract"
+    removes: 0
+    adds: 212
+    reason: Unit tests for the org chart prefs, the one-step Undo, Keep arranged and the classic arranges clearing them.
+
+  - path: src/frontend/e2e/grid-org-chart.spec.js
+    kind: fork
+    marker: "Arrange: Org chart. Stand-in agents"
+    removes: 0
+    adds: 158
+    reason: End-to-end test for Arrange: Org chart (rows, Straight, Undo, Keep arranged, keyboard, 390 px). It lists with the other fork-added grid specs.
 
   - path: src/frontend/tests/unit/gridOrgRoute.spec.js
     kind: fork
@@ -536,9 +552,10 @@ edits:
   - path: src/frontend/src/stores/fleetGrid.js
     kind: fork
     marker: "function setLineStyle"
+    marker: "function commitBoard(map, patch = null) {"
     removes: 5
-    adds: 15
-    reason: The saved Zones/Lines record also carries the reporting-line style; older saved records read as curved.
+    adds: 56
+    reason: The saved Zones/Lines record also carries the reporting-line style; older saved records read as curved. It also carries whether the board is org-arranged and Keep arranged (written only when on), one commit that replaces the layout and those prefs together, and classic arranges clearing them.
 
   - path: src/frontend/tests/unit/fleetGridServerPersist.spec.js
     kind: fork

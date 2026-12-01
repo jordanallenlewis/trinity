@@ -228,6 +228,42 @@ export const useFleetGridStore = defineStore('fleetGrid', () => {
     prefs.save(PREF_KEYS.org, orgPrefs.value, { origin: 'gesture' })
   }
 
+  /**
+   * Merge a patch into the org prefs through `normalizeOrgPrefs` (so `lineStyle`,
+   * `orgLayout` and `keepArranged` are only written when set) and save once.
+   */
+  function setOrgState(patch) {
+    orgPrefs.value = normalizeOrgPrefs({ ...orgPrefs.value, ...patch })
+    _writeScoped(ORG_KEY, orgPrefs.value)
+    _editedSinceLoad.add(PREF_KEYS.org)
+    prefs.save(PREF_KEYS.org, orgPrefs.value, { origin: 'gesture' })
+  }
+
+  /** Any hand or classic arrange leaves the org chart: drop its two flags. */
+  function _clearOrgLayout() {
+    if (orgPrefs.value.orgLayout || orgPrefs.value.keepArranged) {
+      setOrgState({ orgLayout: false, keepArranged: false })
+    }
+  }
+
+  /**
+   * Replace the board's layout and/or org prefs in one step, so one Undo puts
+   * back the layout, the line style and the Keep arranged state together.
+   * `map` null leaves the layout alone. A map replaces the agent entries and
+   * carries info tiles the map leaves out, exactly like `applyLayout`.
+   */
+  function commitBoard(map, patch = null) {
+    if (map) {
+      const carried = {}
+      for (const [k, p] of Object.entries(layout.value)) {
+        if (isWidgetKey(k) && !(k in map)) carried[k] = p
+      }
+      layout.value = { ...carried, ...map }
+      _persist()
+    }
+    if (patch) setOrgState(patch)
+  }
+
   const isAdmin = computed(() => authStore.user?.role === 'admin')
 
   /** Layout keys of the tiles that should be on the board for this viewer. */
@@ -424,6 +460,7 @@ export const useFleetGridStore = defineStore('fleetGrid', () => {
   }
 
   function tidy() {
+    _clearOrgLayout()
     layout.value = tidyLayout(layout.value)
     _persist()
   }
@@ -445,6 +482,7 @@ export const useFleetGridStore = defineStore('fleetGrid', () => {
     // The CALLER's server record only; the reconcile that follows re-persists
     // the default under an insert-only base.
     prefs.remove(PREF_KEYS.layout)
+    _clearOrgLayout()
     layout.value = defaultLayout(agentNames, systemNames)
     _persist()
   }
@@ -466,6 +504,7 @@ export const useFleetGridStore = defineStore('fleetGrid', () => {
    * the only guard is exactly how the bug existed in the first place.
    */
   function applyLayout(map) {
+    _clearOrgLayout()
     const carried = {}
     for (const [k, p] of Object.entries(layout.value)) {
       if (isWidgetKey(k) && !(k in map)) carried[k] = p
@@ -879,6 +918,8 @@ export const useFleetGridStore = defineStore('fleetGrid', () => {
     orgPrefs,
     setOrgPref,
     setLineStyle,
+    setOrgState,
+    commitBoard,
     syncLayout,
     moveTile,
     tidy,

@@ -210,13 +210,21 @@ export function normalizeLineStyle(v) {
  * Normalise a saved `grid_org` record. `zones` / `lines` default on; the
  * `lineStyle` key is only present when it is not the default, so a record
  * saved before the style existed (or with curved lines) is byte-identical to
- * what older builds wrote and read.
+ * what older builds wrote and read. `orgLayout` / `keepArranged` (the org chart
+ * arrange) follow the same rule.
  */
 export function normalizeOrgPrefs(v) {
   const o = v && typeof v === 'object' ? v : {}
   const out = { zones: o.zones !== false, lines: o.lines !== false }
   const style = normalizeLineStyle(o.lineStyle)
   if (style !== DEFAULT_LINE_STYLE) out.lineStyle = style
+  // Like lineStyle, only written when on, so the record stays byte-identical
+  // for anyone who never uses the org chart arrange. `keepArranged` needs
+  // `orgLayout`: it has no meaning on a board that is not org-arranged.
+  if (o.orgLayout === true) {
+    out.orgLayout = true
+    if (o.keepArranged === true) out.keepArranged = true
+  }
   return out
 }
 

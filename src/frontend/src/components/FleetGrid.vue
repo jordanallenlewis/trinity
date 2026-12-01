@@ -298,6 +298,25 @@
       <button
         type="button"
         class="act"
+        data-testid="arrange-org-chart"
+        aria-label="Arrange: Org chart"
+        title="Arrange the board as an org chart: managers above their reports, lines run between the tiles. Undo puts everything back."
+        @click="arrangeOrgNow"
+      >Org chart</button>
+      <button
+        v-if="orgLayoutOn"
+        type="button"
+        role="switch"
+        class="gv-keep"
+        :class="{ on: keepArranged }"
+        :aria-checked="keepArranged ? 'true' : 'false'"
+        data-testid="keep-arranged"
+        title="Re-arrange the chart whenever the roster or a reporting line changes. Moving a tile by hand turns it off."
+        @click="toggleKeepArranged"
+      ><span class="gv-keep-knob" aria-hidden="true"></span>Keep arranged</button>
+      <button
+        type="button"
+        class="act"
         title="Create a department, then click agents to assign them"
         @click="openNewDept"
       >New dept</button>
@@ -695,6 +714,11 @@ const {
   startZoneDrag,
   zoneStyle,
   arrangeNow,
+  arrangeOrgNow,
+  orgLayoutOn,
+  keepArranged,
+  toggleKeepArranged,
+  moveTileManual,
   tidyZones,
   newcomerOriginFor,
   newDeptOpen,
@@ -867,7 +891,7 @@ function onTilePointerUp(e) {
   const dropCY = curY + CELL_H / 2
 
   cancelDrag()
-  gridStore.moveTile(name, dropCell.c, dropCell.r)
+  moveTileManual(name, dropCell.c, dropCell.r)
 
   // Org overlay: dropping inside another department's writable zone assigns
   // it (re-validated at drop inside commitDrop; undo toast on success).
@@ -944,7 +968,7 @@ function onTileKeydown(e) {
   else return
   e.preventDefault()
   if (Math.abs(c) > COORD_LIMIT || Math.abs(r) > COORD_LIMIT) return
-  gridStore.moveTile(name, c, r)
+  moveTileManual(name, c, r)
   if (!reducedMotion) {
     lockedName.value = name
     clearTimeout(lockTimer)
@@ -1884,6 +1908,35 @@ onBeforeUnmount(() => {
   background: var(--gv-btn-bg);
   color: var(--gv-btn-text);
 }
+.gv-orgctl button.gv-keep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gv-keep-knob {
+  position: relative;
+  width: 22px;
+  height: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--gv-border);
+  background: var(--gv-panel);
+  flex: none;
+}
+.gv-keep-knob::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gv-muted);
+  transition: transform 0.15s ease;
+}
+.gv-keep.on .gv-keep-knob::after {
+  transform: translateX(10px);
+  background: var(--gv-btn-text);
+}
 .gv-linestyle {
   display: flex;
   flex-wrap: wrap;
@@ -2100,9 +2153,27 @@ onBeforeUnmount(() => {
 @media (max-width: 720px) {
   /* The org controls wrap onto several rows on a phone. */
   .gv-emptyzones {
-    top: 118px;
+    top: auto;
+    bottom: 64px;
     max-width: calc(100% - 32px);
     white-space: normal;
+  }
+  /* Narrow canvas (the sidebar takes most of a phone): the controls fill the
+     canvas width, wrap, and every one stays reachable. */
+  .gv-orgctl {
+    left: 8px;
+    right: 8px;
+    max-width: none;
+    justify-content: flex-start;
+  }
+  .gv-orgctl button {
+    padding: 4px 8px;
+  }
+  .gv-linestyle {
+    justify-content: flex-start;
+    border-left: 0;
+    padding-left: 0;
+    margin-left: 0;
   }
 }
 
@@ -2116,6 +2187,9 @@ onBeforeUnmount(() => {
   }
   .gv-tile.locked {
     animation: none;
+  }
+  .gv-keep-knob::after {
+    transition: none;
   }
 }
 </style>

@@ -1,4 +1,4 @@
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useFleetGridStore } from '@/stores/fleetGrid'
 import { useNetworkStore } from '@/stores/network'
 import {
@@ -20,6 +20,9 @@ import {
   computeEdges,
   zoneAt,
   arrangeByDept,
+  arrangeOrgChart,
+  orgLoopCount,
+  managersOf,
   tidyByDept,
   newcomerOrigin,
   orgTagFits,
@@ -54,6 +57,11 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     if (LINE_STYLES.includes(style)) gridStore.setLineStyle(style)
   }
 
+  // The board was arranged as an org chart (and not hand-arranged since by a
+  // classic arrange / reset). Straight lines then use the gap router.
+  const orgLayoutOn = computed(() => gridStore.orgPrefs.orgLayout === true)
+  const keepArranged = computed(() => orgLayoutOn.value && gridStore.orgPrefs.keepArranged === true)
+
   function toggleZones() {
     gridStore.setOrgPref('zones', !showZones.value)
   }
@@ -73,7 +81,9 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
   // draw outside the box) — pointermove never re-runs computeEdges.
   const wireLayer = computed(() => {
     if (!showLines.value) return null
-    const edges = computeEdges(layout.value, agents.value, lineStyle.value)
+    const edges = computeEdges(layout.value, agents.value, lineStyle.value, {
+      routed: orgLayoutOn.value,
+    })
     if (edges.length === 0 && !connecting.value) return null
     const b = layoutBBox(layout.value)
     const M = 200
@@ -506,6 +516,86 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     if (fitView) requestAnimationFrame(() => fitView())
   }
 
+  // --- Arrange: Org chart + Keep arranged ---
+  const _orgSnapshot = () => ({
+    layout: { ...layout.value },
+    patch: {
+      lineStyle: normalizeLineStyle(gridStore.orgPrefs.lineStyle),
+      orgLayout: gridStore.orgPrefs.orgLayout === true,
+      keepArranged: gridStore.orgPrefs.keepArranged === true,
+    },
+  })
+
+  function arrangeOrgNow() {
+    const before = _orgSnapshot()
+    gridStore.commitBoard(arrangeOrgChart(agents.value, meta.value, layout.value), {
+      lineStyle: 'straight',
+      orgLayout: true,
+    })
+    const loops = orgLoopCount(agents.value)
+    const loopNote = loops ? ` — ${loops} agent${loops === 1 ? '' : 's'} in a reporting loop` : ''
+    // One Undo: layout, line style and Keep arranged state together.
+    _toast(`Arranged as an org chart${loopNote}`, {
+      undo: () => gridStore.commitBoard(before.layout, before.patch),
+    })
+    if (fitView) requestAnimationFrame(() => fitView())
+  }
+
+  function toggleKeepArranged() {
+    if (!orgLayoutOn.value) return
+    const before = _orgSnapshot()
+    if (keepArranged.value) {
+      gridStore.setOrgState({ keepArranged: false })
+      _toast('Keep arranged is off', {
+        undo: () => gridStore.commitBoard(before.layout, before.patch),
+      })
+      return
+    }
+    gridStore.commitBoard(arrangeOrgChart(agents.value, meta.value, layout.value), {
+      keepArranged: true,
+    })
+    _toast('Keep arranged is on: the chart re-arranges when reporting lines change', {
+      undo: () => gridStore.commitBoard(before.layout, before.patch),
+    })
+    if (fitView) requestAnimationFrame(() => fitView())
+  }
+
+  /** A hand move (drag or keyboard) while Keep arranged is on switches it off. */
+  function moveTileManual(name, c, r) {
+    if (!keepArranged.value) {
+      gridStore.moveTile(name, c, r)
+      return
+    }
+    const before = _orgSnapshot()
+    gridStore.moveTile(name, c, r)
+    gridStore.setOrgState({ keepArranged: false })
+    _toast('Keep arranged turned off because you moved a tile', {
+      undo: () => gridStore.commitBoard(before.layout, before.patch),
+    })
+  }
+
+  // Re-arrange when the roster or any reports-to tag changes (connect gesture,
+  // wire removal, new or deleted agent). Reads the UNFILTERED roster, so the
+  // type-to-filter never moves a tile. An empty roster means "not loaded yet".
+  const _orgSignature = computed(() =>
+    agents.value
+      .map((a) => `${a.name}:${managersOf(a).join(',')}`)
+      .sort()
+      .join('\n')
+  )
+  watch(_orgSignature, () => {
+    if (!keepArranged.value || agents.value.length === 0) return
+    const next = arrangeOrgChart(agents.value, meta.value, layout.value)
+    const same =
+      Object.keys(next).every(
+        (k) => layout.value[k] && layout.value[k].c === next[k].c && layout.value[k].r === next[k].r
+      ) && agents.value.every((a) => layout.value[a.name])
+    if (!same) {
+      gridStore.commitBoard(next)
+      if (fitView) requestAnimationFrame(() => fitView())
+    }
+  })
+
   /** Zone-aware Tidy; returns false when zones are off/empty (caller falls
    *  back to the classic global tidy). */
   function tidyZones() {
@@ -626,6 +716,11 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     startZoneDrag,
     zoneStyle,
     arrangeNow,
+    arrangeOrgNow,
+    orgLayoutOn,
+    keepArranged,
+    toggleKeepArranged,
+    moveTileManual,
     tidyZones,
     newcomerOriginFor,
     // new department / assign mode
