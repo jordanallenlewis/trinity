@@ -176,6 +176,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
   }
 
   function startConnect(name, e) {
+    if (e.button > 0) return // only the primary button / a touch starts a drag
     const p = layout.value[name]
     if (!p || !canvasEl.value) return
     const [x, y] = cellXY(p.c, p.r)
@@ -338,6 +339,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
   }
 
   function startZoneDrag(z, e) {
+    if (e.button > 0) return // only the primary button / a touch starts a drag
     if (draggingName.value || connecting.value || zoneDrag.value) return
     const members = agents.value
       .filter((a) => deptOf(a, meta.value) === z.dept && layout.value[a.name])

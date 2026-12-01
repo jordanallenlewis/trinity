@@ -220,4 +220,47 @@ test.describe('grid drag gestures end cleanly', () => {
       expect(await blockAt(page, names)).toEqual(home)
     })
   })
+
+  test.describe('secondary mouse button', () => {
+    let priorTags = null
+
+    test.afterEach(async ({ page }) => {
+      if (priorTags !== null) await setTags(page, 'trinity-system', priorTags)
+      priorTags = null
+    })
+
+    test('@smoke a right-button press on a zone header does not start a block move', async ({
+      page,
+    }) => {
+      await gotoGrid(page)
+      priorTags = await getTags(page, 'trinity-system')
+      await setTags(page, 'trinity-system', ['dept-e2e-drag'])
+      const head = page.locator('.gv-zone', { hasText: 'e2e-drag' }).locator('.gv-zonehead')
+      await expect(head).toBeVisible({ timeout: 15000 })
+      const [hx, hy] = await center(head)
+      await page.mouse.move(hx, hy)
+      await page.mouse.wheel(0, -500)
+      await page.waitForTimeout(200)
+      const [x, y] = await center(head)
+      await page.mouse.move(x, y)
+      await page.mouse.down({ button: 'right' })
+      await page.mouse.move(x + 100, y, { steps: 5 })
+      await expect(page.locator('.gv-zone.blockdragging')).toHaveCount(0)
+      await page.mouse.up({ button: 'right' })
+    })
+
+    test('@smoke a right-button press on a tile port does not start a connect', async ({
+      page,
+    }) => {
+      await gotoGrid(page)
+      const handle = page.locator('.gv-handle').first()
+      await expect(handle).toBeAttached()
+      const [x, y] = await center(handle)
+      await page.mouse.move(x, y)
+      await page.mouse.down({ button: 'right' })
+      await page.mouse.move(x + 50, y + 80, { steps: 4 })
+      await expect(page.locator('.gv-wire-line.adding')).toHaveCount(0)
+      await page.mouse.up({ button: 'right' })
+    })
+  })
 })
