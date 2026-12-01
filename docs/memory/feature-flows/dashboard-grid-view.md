@@ -730,6 +730,32 @@ centre-to-centre line leaves the tile. The control is a `radiogroup` in
 `.gv-orgctl` (roving tabindex, arrows/Home/End/Enter/Space). Tests:
 `tests/unit/gridLineStyle.spec.js`, `e2e/grid-line-style.spec.js`.
 
+**Org chart, Keep arranged and the gap router.** `grid_org` carries two more
+keys, written only when true: `orgLayout` (the board was arranged as an org
+chart) and `keepArranged` (only meaningful with `orgLayout`; the chart
+re-arranges when the roster or a reports-to tag changes). Older records read as
+both off and stay byte-identical. `arrangeOrgChart` (gridOrg.js) is pure and
+deterministic: it uses only agent names, reports-to tags and info-tile cells.
+A report sits one row under its first manager and the manager is centred over
+its reports; trees stand side by side; leaf reports wrap after six; agents with
+no line fill rows of eight under the trees. A loop is broken at its busiest
+member and a missing manager makes the report a root. The chart is at most
+`COORD_LIMIT + 1` columns wide, so no saved cell is moved by a reload: a tree
+that would pass the last column starts a new band of rows below, trees are never
+split, and a manager whose reports are wider than the chart flows them onto
+further rows. With `orgLayout` on and the style Straight, `routeOrgEdges` draws
+every line inside a lattice gap: horizontal runs in a row gap, vertical runs in
+a column gap, and only the two end stubs touch a tile (the report's top centre
+and the manager's bottom centre). Lines that share a channel get separate
+lanes. Lanes stay in the part of the gap that no tile part hangs into
+(`TILE_KEEP_OUT`: the avatar on the left edge and the two ports), packing closer
+when a channel carries many lanes. **Arrange: Org chart** applies the chart,
+Straight and `orgLayout` in one step; **Keep arranged** turns off when a tile or
+a whole department is moved by hand, with a toast and an Undo that restores the
+layout and the switch together. Classic arranges clear both keys. Tests:
+`tests/unit/gridOrgChart.spec.js`, `gridOrgRoute.spec.js`,
+`gridOrgChartStore.spec.js`, `e2e/grid-org-chart.spec.js`.
+
 **Guardrails.** Zones derived (hull model) — never constrain the lattice;
 bootstrap fallback (first plain tag = dept while zero `dept-*` exist
 fleet-wide) renders READ-ONLY zones; `zoneAt` resolves overlap by smallest
