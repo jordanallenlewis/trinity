@@ -1,11 +1,16 @@
 import { describe, it, expect } from 'vitest'
-import { arrangeOrgChart, computeEdges, routeOrgEdges } from '@/utils/gridOrg'
+import { arrangeOrgChart, computeEdges, routeOrgEdges, TILE_KEEP_OUT } from '@/utils/gridOrg'
 import { CELL_W, CELL_H, GAP_X, GAP_Y, cellXY } from '@/utils/gridLayout'
 import { agent, randomFleet } from './helpers/orgFleets'
 
 const rectOf = (p) => {
   const [x, y] = cellXY(p.c, p.r)
-  return { x0: x, y0: y, x1: x + CELL_W, y1: y + CELL_H }
+  return {
+    x0: x - TILE_KEEP_OUT.left,
+    y0: y - TILE_KEEP_OUT.top,
+    x1: x + CELL_W + TILE_KEEP_OUT.right,
+    y1: y + CELL_H + TILE_KEEP_OUT.bottom,
+  }
 }
 
 /** Closed-rect intersection of an axis-aligned segment, as a list of its end points. */
@@ -20,11 +25,17 @@ function hits(a, b, r) {
   return { x0, x1, y0, y1 }
 }
 
-/** Fails when a segment touches any tile other than at the edge's two attach points. */
+/**
+ * Fails when a segment enters the keep-out rect of any tile (cell plus avatar,
+ * ports and clearance). The one allowed contact: the vertical stub on the
+ * centre line of the edge's own report tile or manager tile.
+ */
 function assertClear(edge, layout, label) {
   const pts = edge.points
-  const first = pts[0]
-  const last = pts[pts.length - 1]
+  const own = new Map([
+    [edge.report, cellXY(layout[edge.report].c, layout[edge.report].r)[0] + CELL_W / 2],
+    [edge.manager, cellXY(layout[edge.manager].c, layout[edge.manager].r)[0] + CELL_W / 2],
+  ])
   for (let i = 0; i + 1 < pts.length; i++) {
     const a = pts[i]
     const b = pts[i + 1]
@@ -32,10 +43,8 @@ function assertClear(edge, layout, label) {
     for (const [k, p] of Object.entries(layout)) {
       const h = hits(a, b, rectOf(p))
       if (!h) continue
-      const single = h.x0 === h.x1 && h.y0 === h.y1
-      const atAttach =
-        single && ((h.x0 === first.x && h.y0 === first.y) || (h.x0 === last.x && h.y0 === last.y))
-      expect(atAttach, `${label}: ${edge.id} segment ${i} touches tile ${k}`).toBe(true)
+      const stub = own.has(k) && h.x0 === h.x1 && h.x0 === own.get(k)
+      expect(stub, `${label}: ${edge.id} segment ${i} enters the keep-out of tile ${k}`).toBe(true)
     }
   }
 }
@@ -93,6 +102,15 @@ describe('routeOrgEdges', () => {
     expect(computeEdges(layout, agents, 'straight')[0].routed).toBeUndefined()
     expect(computeEdges(layout, agents, 'curved', { routed: true })[0].routed).toBeUndefined()
     expect(computeEdges(layout, agents, 'direct', { routed: true })[0].routed).toBeUndefined()
+  })
+
+  it('keeps every line off the avatar and ports with one manager and eight leaf reports', () => {
+    const kids = Array.from({ length: 8 }, (_, i) => agent(`k${i}`, 'boss'))
+    const fleet = [agent('boss'), ...kids]
+    const l = arrangeOrgChart(fleet, null)
+    const edges = routeOrgEdges(l, fleet)
+    expect(edges).toHaveLength(8)
+    for (const e of edges) assertClear(e, l, 'eight leaves')
   })
 
   it('routes wrapped fan-out rows through a side trunk', () => {

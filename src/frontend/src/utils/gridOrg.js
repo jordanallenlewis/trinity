@@ -838,9 +838,19 @@ export function arrangeOrgChart(agents, meta, layout = null) {
  *   anything else (second managers, loops, wrapped fan-out rows) -> up into
  *     the gap above the report, sideways, a trunk up or down a neighbouring
  *     column gap, then into the gap below the manager.
- * Runs that share a channel get separate lanes (small offsets inside the
- * gap) unless they belong to the same bus.
+ * Runs that share a channel get separate lanes (small offsets inside the free
+ * band of the gap, clear of TILE_KEEP_OUT) unless they belong to the same bus.
  * ------------------------------------------------------------------ */
+
+/**
+ * Real rendered footprint of a tile beyond its cell, in px (numbers from
+ * AgentTile.vue and FleetGrid.vue): the avatar (48px + 2px borders) is centred
+ * on the left edge and hangs 26px out; the top port sits 4px above the tile
+ * with a 3px ring; the bottom port 7px below with the same ring. Each side
+ * carries 2px of clearance. Lines keep out of this rect on every tile except
+ * where a stub meets its own tile's top or bottom centre.
+ */
+export const TILE_KEEP_OUT = { left: 28, right: 2, top: 9, bottom: 12 }
 
 const CELL_PX_W = CELL_W + GAP_X
 const CELL_PX_H = CELL_H + GAP_Y
@@ -919,11 +929,20 @@ export function routeOrgEdges(layout, agents) {
     }
     for (const l of list) l.n = ends.length
   }
+  // Lanes live in the part of the gap that no tile part hangs into. The band is
+  // fixed by TILE_KEEP_OUT; when a channel carries more lanes than the band
+  // holds at a comfortable pitch, the lanes pack closer together rather than
+  // step out of the band (they never enter a keep-out rect).
   const pos = (l) => {
     const f = (l.slot + 1) / (l.n + 1)
-    return l.kind === 'h'
-      ? r2(rowBottom(l.idx) + GAP_Y * f)
-      : r2(l.idx * CELL_PX_W + CELL_W + GAP_X * f)
+    if (l.kind === 'h') {
+      const lo = rowBottom(l.idx) + TILE_KEEP_OUT.bottom
+      const hi = rowBottom(l.idx) + GAP_Y - TILE_KEEP_OUT.top
+      return r2(lo + (hi - lo) * f)
+    }
+    const lo = l.idx * CELL_PX_W + CELL_W + TILE_KEEP_OUT.right
+    const hi = l.idx * CELL_PX_W + CELL_W + GAP_X - TILE_KEEP_OUT.left
+    return r2(lo + (hi - lo) * f)
   }
   return edges.map((e) => {
     const top = rowTop(e.rp.r)
