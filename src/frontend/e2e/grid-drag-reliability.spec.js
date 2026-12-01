@@ -432,6 +432,26 @@ test.describe('grid drag gestures end cleanly', () => {
       await expect(page.locator('.fleet-canvas.panning')).toHaveCount(0)
       await page.mouse.up()
     })
+
+    test('@smoke zooming with the wheel mid-pan does not snap the view back', async ({
+      page,
+    }) => {
+      await gotoGrid(page)
+      const [x, y] = await emptyPoint(page)
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x - 30, y, { steps: 3 })
+      await page.mouse.wheel(0, -400)
+      const zoomed = await world(page)
+      await page.mouse.move(x - 32, y)
+      const after = await world(page)
+      // The next 2 px of pan moves the view 2 px; it does not snap back to the
+      // translation the pan started from.
+      expect(after.z).toBeCloseTo(zoomed.z, 5)
+      expect(Math.abs(after.x - zoomed.x)).toBeLessThan(4)
+      expect(Math.abs(after.y - zoomed.y)).toBeLessThan(4)
+      await page.mouse.up()
+    })
   })
 
   test.describe('wheel and pinch zoom', () => {

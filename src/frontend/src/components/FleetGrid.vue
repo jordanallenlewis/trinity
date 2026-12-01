@@ -882,10 +882,11 @@ const cellMarks = computed(() => {
 // --- canvas pan ---
 const isPanning = ref(false)
 let panPointerId = null
-let panSX = 0
-let panSY = 0
-let panTX = 0
-let panTY = 0
+// Last pointer position: the pan applies each move as a delta from the previous
+// one, so a wheel zoom in the middle of a pan (which moves the translation) is
+// not undone by the next move.
+let panLastX = 0
+let panLastY = 0
 
 function onCanvasPointerDown(e) {
   // The Tiles control is chrome, not canvas. Without this bail the pointerdown
@@ -922,10 +923,8 @@ function onCanvasPointerDown(e) {
   isPanning.value = true
   panPointerId = e.pointerId
   canvasEl.value.setPointerCapture(e.pointerId)
-  panSX = e.clientX
-  panSY = e.clientY
-  panTX = vtx.value
-  panTY = vty.value
+  panLastX = e.clientX
+  panLastY = e.clientY
 }
 
 // Nothing on the canvas is meant to be dragged by the browser: tiles and
@@ -940,8 +939,10 @@ function onCanvasDragStart(e) {
 
 function onCanvasPointerMove(e) {
   if (!isPanning.value || e.pointerId !== panPointerId) return
-  vtx.value = panTX + (e.clientX - panSX)
-  vty.value = panTY + (e.clientY - panSY)
+  vtx.value += e.clientX - panLastX
+  vty.value += e.clientY - panLastY
+  panLastX = e.clientX
+  panLastY = e.clientY
 }
 
 function endPan(e) {
