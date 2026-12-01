@@ -156,6 +156,71 @@ test.describe('grid Arrange: Org chart', () => {
     expect(fits).toBe(true)
   })
 
+  test('moving a department block turns Keep arranged off; one Undo restores every tile and the switch, and it survives a reload', async ({ page }) => {
+    const dept = 'dept-e2e-blk'
+    const names = [BOSS, MID, R1, R2]
+    await gotoGridWithStandIns(page, {
+      names,
+      tags: {
+        [BOSS]: [dept],
+        [MID]: [dept, `reports-to-${BOSS}`],
+        [R1]: [dept, `reports-to-${MID}`],
+        [R2]: [dept, `reports-to-${MID}`],
+      },
+    })
+    const worldPos = async () => {
+      const out = {}
+      for (const n of names) {
+        await box(page, n)
+        out[n] = await tile(page, n).evaluate((el) => {
+          const w = document.querySelector('.gv-world')
+          const m = (w.style.transform || '').match(/translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([-\d.]+)\)/)
+          const r = el.getBoundingClientRect()
+          const c = w.parentElement.getBoundingClientRect()
+          return [
+            Math.round((r.x - c.x - Number(m[1])) / Number(m[3])) + 0,
+            Math.round((r.y - c.y - Number(m[2])) / Number(m[3])) + 0,
+          ]
+        })
+      }
+      return out
+    }
+    await orgButton(page).click()
+    await keepSwitch(page).click()
+    await expect(keepSwitch(page)).toHaveAttribute('aria-checked', 'true')
+    await page.locator('.gv-orgtoast').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
+    const arranged = await worldPos()
+
+    const head = page.locator('.gv-zone', { hasText: 'e2e-blk' }).locator('.gv-zonehead')
+    await expect(head).toBeVisible()
+    // Zoom in on the header: fitted, it is a few pixels tall.
+    let hb = await head.boundingBox()
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2)
+    await page.mouse.wheel(0, -500)
+    await page.waitForTimeout(200)
+    hb = await head.boundingBox()
+    const [hx, hy] = [hb.x + hb.width / 2, hb.y + hb.height / 2]
+    await page.mouse.move(hx, hy)
+    await page.mouse.down()
+    await page.mouse.move(hx + 40, hy, { steps: 4 })
+    await page.mouse.move(hx + 400, hy + 60, { steps: 12 })
+    await page.mouse.up()
+
+    await expect(keepSwitch(page)).toHaveAttribute('aria-checked', 'false')
+    await expect(page.locator('.gv-orgtoast')).toContainText('Keep arranged turned off')
+    expect(await worldPos()).not.toEqual(arranged)
+
+    await page.locator('.gv-orgtoast .undo').click()
+    await expect(keepSwitch(page)).toHaveAttribute('aria-checked', 'true')
+    await expect.poll(worldPos).toEqual(arranged)
+
+    await page.reload()
+    await page.getByRole('button', { name: 'grid', exact: true }).click()
+    for (const n of names) await expect(tile(page, n)).toBeVisible({ timeout: 15000 })
+    await expect(keepSwitch(page)).toHaveAttribute('aria-checked', 'true')
+    await expect.poll(worldPos).toEqual(arranged)
+  })
+
   for (const n of [13, 19, 25]) {
     test(`a click on a line removes that line, not its neighbour (${n} reports)`, async ({ page }) => {
       test.setTimeout(180000)
@@ -165,10 +230,11 @@ test.describe('grid Arrange: Org chart', () => {
       const kids = Array.from({ length: n }, (_, i) => `e2e-pack-${String(i).padStart(2, '0')}`)
       const tags = Object.fromEntries(kids.map((k) => [k, [`reports-to-${boss}`]]))
       const { writes } = await gotoGridWithStandIns(page, { names: [boss, ...kids], tags })
+      const ownWires = page.locator(`.gv-wire[data-edge$="→${boss}"]`)
       await orgButton(page).click()
       await keepSwitch(page).click()
       await expect(keepSwitch(page)).toHaveAttribute('aria-checked', 'true')
-      await expect(page.locator('.gv-wire')).toHaveCount(n)
+      await expect(ownWires).toHaveCount(n)
       await page.locator('.gv-orgtoast .undo').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
       await page.waitForTimeout(800)
 
@@ -247,7 +313,7 @@ test.describe('grid Arrange: Org chart', () => {
         const report = id.split('→')[0]
         if (writes[before].name !== report) wrong.push(`${id} removed ${writes[before].name}`)
         await page.locator('.gv-orgtoast .undo').click()
-        await expect(page.locator('.gv-wire')).toHaveCount(n)
+        await expect(ownWires).toHaveCount(n)
       }
       // Only the first row (one shared bus, no lane of its own) has no pixel of its own.
       expect(unaimable.length).toBeLessThanOrEqual(6)
