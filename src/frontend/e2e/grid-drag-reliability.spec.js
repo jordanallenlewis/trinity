@@ -39,6 +39,7 @@ async function touchPad(page) {
   return {
     start: (x, y, id) => send('touchStart', [[x, y, id]]),
     move: (x, y, id) => send('touchMove', [[x, y, id]]),
+    raw: send,
     cancel: () => send('touchCancel', []),
     end: () => send('touchEnd', []),
   }
@@ -261,6 +262,64 @@ test.describe('grid drag gestures end cleanly', () => {
       await page.mouse.move(x + 50, y + 80, { steps: 4 })
       await expect(page.locator('.gv-wire-line.adding')).toHaveCount(0)
       await page.mouse.up({ button: 'right' })
+    })
+  })
+
+  test.describe('a second finger does not steer a drag', () => {
+    let priorTags = null
+
+    test.afterEach(async ({ page }) => {
+      if (priorTags !== null) await setTags(page, 'trinity-system', priorTags)
+      priorTags = null
+    })
+
+    test('@smoke a second finger moving does not move the department block', async ({ page }) => {
+      await gotoGrid(page)
+      priorTags = await getTags(page, 'trinity-system')
+      await setTags(page, 'trinity-system', ['dept-e2e-drag'])
+      const head = page.locator('.gv-zone', { hasText: 'e2e-drag' }).locator('.gv-zonehead')
+      await expect(head).toBeVisible({ timeout: 15000 })
+      const [hx, hy] = await center(head)
+      await page.mouse.move(hx, hy)
+      await page.mouse.wheel(0, -500)
+      await page.waitForTimeout(200)
+      const [x, y] = await center(head)
+      const before = await allTransforms(page)
+      const pad = await touchPad(page)
+      await pad.start(x, y, 1)
+      await pad.move(x + 40, y, 1)
+      await page.waitForTimeout(150)
+      // Whichever block the first finger picked up (see pressedBlock above).
+      const names = await page
+        .locator('.gv-tile.blockdrag')
+        .evaluateAll((els) => els.map((el) => el.dataset.agent))
+      expect(names.length).toBeGreaterThan(0)
+      const first = await blockAt(page, names)
+      expect(first).not.toEqual(Object.fromEntries(names.map((n) => [n, before[n]])))
+      await pad.raw('touchStart', [[x + 40, y, 1], [x + 400, y + 300, 2]])
+      await pad.raw('touchMove', [[x + 40, y, 1], [x + 520, y + 360, 2]])
+      await page.waitForTimeout(150)
+      expect(await blockAt(page, names)).toEqual(first)
+      await pad.cancel()
+    })
+
+    test('@smoke a second finger moving does not steer the connect draft', async ({ page }) => {
+      await gotoGrid(page)
+      const handle = page.locator('.gv-handle').first()
+      await expect(handle).toBeAttached()
+      const [x, y] = await center(handle)
+      const pad = await touchPad(page)
+      await pad.start(x, y, 1)
+      await pad.move(x + 10, y + 40, 1)
+      const draftPath = () => page.locator('.gv-wire-line.adding').getAttribute('d')
+      await expect(page.locator('.gv-wire-line.adding')).toHaveCount(1)
+      await page.waitForTimeout(150)
+      const first = await draftPath()
+      await pad.raw('touchStart', [[x + 10, y + 40, 1], [x + 300, y + 200, 2]])
+      await pad.raw('touchMove', [[x + 10, y + 40, 1], [x + 360, y + 260, 2]])
+      await page.waitForTimeout(150)
+      expect(await draftPath()).toBe(first)
+      await pad.cancel()
     })
   })
 })

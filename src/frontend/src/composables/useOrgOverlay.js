@@ -134,20 +134,29 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
 
   // --- gesture lifecycle: every window-level drag ends on pointerup OR rolls
   // back on pointercancel, the window losing focus, or Escape. ---
-  function _bindGesture({ move, up, cancel }) {
+  // Only the pointer that started the gesture steers, ends or cancels it: a
+  // second finger on the canvas must not move a block or end a draft.
+  function _bindGesture({ pointerId, move, up, cancel }) {
+    const mine = (fn) => (e) => {
+      if (e.pointerId === pointerId) fn(e)
+    }
+    const onMove = mine(move)
+    const onUp = mine(up)
+    const onPointerCancel = mine(cancel)
+    const onBlur = () => cancel()
     const onKey = (ev) => {
       if (ev.key === 'Escape') cancel()
     }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', cancel)
-    window.addEventListener('blur', cancel)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onPointerCancel)
+    window.addEventListener('blur', onBlur)
     window.addEventListener('keydown', onKey)
     return () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', cancel)
-      window.removeEventListener('blur', cancel)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onPointerCancel)
+      window.removeEventListener('blur', onBlur)
       window.removeEventListener('keydown', onKey)
     }
   }
@@ -184,7 +193,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     connecting.value = { source: name, sx: x + CELL_W / 2, sy: y + CELL_H, x: wx, y: wy }
     hoverAgent.value = null
     _endConnectGesture()
-    _connectUnbind = _bindGesture({ move: onConnectMove, up: onConnectUp, cancel: cancelConnect })
+    _connectUnbind = _bindGesture({ pointerId: e.pointerId, move: onConnectMove, up: onConnectUp, cancel: cancelConnect })
   }
 
   function onConnectMove(e) {
@@ -359,7 +368,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     }
     hoverAgent.value = null
     _endZoneGesture()
-    _zoneUnbind = _bindGesture({ move: onZoneDragMove, up: onZoneDragUp, cancel: cancelZoneDrag })
+    _zoneUnbind = _bindGesture({ pointerId: e.pointerId, move: onZoneDragMove, up: onZoneDragUp, cancel: cancelZoneDrag })
   }
 
   function _zoneTargetsValid(zd, dc, dr) {
