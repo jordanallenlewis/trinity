@@ -54,7 +54,7 @@
             <path
               class="gv-wire-hit"
               :d="e.d"
-              @click.stop="removeEdge(e)"
+              @click.stop="onWireClick(e)"
               @pointerenter="onEdgeEnter(e)"
               @pointerleave="onEdgeLeave(e)"
             ></path>
@@ -904,7 +904,6 @@ function onCanvasPointerDown(e) {
     e.target.closest('.gv-zoomctl') ||
     e.target.closest('.gv-legend') ||
     e.target.closest('.gv-orgctl') ||
-    e.target.closest('.gv-wire-hit') ||
     e.target.closest('.gv-newdept') ||
     e.target.closest('.gv-assignbanner') ||
     e.target.closest('.gv-emptyzones') ||
@@ -913,11 +912,23 @@ function onCanvasPointerDown(e) {
   if (e.button > 0) return
   // A second touch during a tile drag must not start a pan (multi-touch).
   if (isPanning.value || draggingName.value) return
+  wirePanned = false
+  // A press on a reporting line is a click (remove) until it travels: pointer
+  // capture now would retarget the click away from the line, so the pan starts
+  // only once the pointer has moved.
+  if (e.target.closest('.gv-wire-hit')) {
+    wirePress = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    return
+  }
   // A press on the canvas is a pan, never the start of a browser drag. If any
   // canvas text is selected (a zone stat, the legend, a label after a
   // double-click) the browser would otherwise start a native drag of that
   // selection on the next press-and-move: a no-drop cursor, a pointercancel,
   // and the pan dies. Drop the selection first, and refuse native drags below.
+  beginPan(e)
+}
+
+function beginPan(e) {
   const sel = window.getSelection?.()
   if (sel && !sel.isCollapsed) sel.removeAllRanges()
   isPanning.value = true
@@ -925,6 +936,19 @@ function onCanvasPointerDown(e) {
   canvasEl.value.setPointerCapture(e.pointerId)
   panLastX = e.clientX
   panLastY = e.clientY
+}
+
+// The line's own click removes it; a press that turned into a pan must not.
+let wirePress = null
+let wirePanned = false
+const WIRE_PAN_SLOP = 4
+
+function onWireClick(edge) {
+  if (wirePanned) {
+    wirePanned = false
+    return
+  }
+  removeEdge(edge)
 }
 
 // Nothing on the canvas is meant to be dragged by the browser: tiles and
@@ -938,6 +962,13 @@ function onCanvasDragStart(e) {
 }
 
 function onCanvasPointerMove(e) {
+  if (wirePress && e.pointerId === wirePress.id && !isPanning.value) {
+    if (Math.hypot(e.clientX - wirePress.x, e.clientY - wirePress.y) < WIRE_PAN_SLOP) return
+    const origin = { pointerId: e.pointerId, clientX: wirePress.x, clientY: wirePress.y }
+    wirePress = null
+    wirePanned = true
+    beginPan(origin)
+  }
   if (!isPanning.value || e.pointerId !== panPointerId) return
   vtx.value += e.clientX - panLastX
   vty.value += e.clientY - panLastY
@@ -946,6 +977,7 @@ function onCanvasPointerMove(e) {
 }
 
 function endPan(e) {
+  if (!e || e.pointerId === wirePress?.id) wirePress = null
   if (e && e.pointerId !== panPointerId) return
   isPanning.value = false
   panPointerId = null

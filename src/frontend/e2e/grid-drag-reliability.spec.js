@@ -502,4 +502,29 @@ test.describe('grid drag gestures end cleanly', () => {
       expect(ratio).toBeLessThan(1.3)
     })
   })
+
+  test.describe('press on a reporting line', () => {
+    test('@smoke dragging from a line pans the canvas and keeps the line', async ({ page }) => {
+      await gotoGrid(page)
+      const hit = page.locator('.gv-wire-hit').first()
+      // Lines need two agents; a fleet of one (trinity-system alone) has none.
+      test.skip((await hit.count()) === 0, 'needs a fleet with at least one reporting line')
+      const edges = await page.locator('.gv-wire').count()
+      const point = await hit.evaluate((path) => {
+        const q = path.getPointAtLength(path.getTotalLength() / 2)
+        const m = path.getScreenCTM()
+        return [m.a * q.x + m.c * q.y + m.e, m.b * q.x + m.d * q.y + m.f]
+      })
+      const [x, y] = point
+      const before = await world(page)
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + 80, y + 60, { steps: 8 })
+      await page.mouse.up()
+      const after = await world(page)
+      expect(after.x - before.x).toBeCloseTo(80, 0)
+      expect(after.y - before.y).toBeCloseTo(60, 0)
+      await expect(page.locator('.gv-wire')).toHaveCount(edges)
+    })
+  })
 })
