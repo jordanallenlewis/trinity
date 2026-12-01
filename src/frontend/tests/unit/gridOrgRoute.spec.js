@@ -28,14 +28,18 @@ function hits(a, b, r) {
 /**
  * Fails when a segment enters the keep-out rect of any tile (cell plus avatar,
  * ports and clearance). The one allowed contact: the vertical stub on the
- * centre line of the edge's own report tile or manager tile.
+ * centre line of the edge's own report tile or manager tile, and only in the
+ * margin band above or below the cell (it may touch the cell's edge, never
+ * enter the cell).
  */
 function assertClear(edge, layout, label) {
   const pts = edge.points
-  const own = new Map([
-    [edge.report, cellXY(layout[edge.report].c, layout[edge.report].r)[0] + CELL_W / 2],
-    [edge.manager, cellXY(layout[edge.manager].c, layout[edge.manager].r)[0] + CELL_W / 2],
-  ])
+  const own = new Map(
+    [edge.report, edge.manager].map((k) => {
+      const [x, y] = cellXY(layout[k].c, layout[k].r)
+      return [k, { cx: x + CELL_W / 2, top: y, bottom: y + CELL_H }]
+    })
+  )
   for (let i = 0; i + 1 < pts.length; i++) {
     const a = pts[i]
     const b = pts[i + 1]
@@ -43,7 +47,8 @@ function assertClear(edge, layout, label) {
     for (const [k, p] of Object.entries(layout)) {
       const h = hits(a, b, rectOf(p))
       if (!h) continue
-      const stub = own.has(k) && h.x0 === h.x1 && h.x0 === own.get(k)
+      const o = own.get(k)
+      const stub = !!o && h.x0 === h.x1 && h.x0 === o.cx && (h.y1 <= o.top || h.y0 >= o.bottom)
       expect(stub, `${label}: ${edge.id} segment ${i} enters the keep-out of tile ${k}`).toBe(true)
     }
   }
