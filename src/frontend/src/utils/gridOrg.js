@@ -603,7 +603,11 @@ export const ORG_FANOUT_ROW = 6
 /**
  * The chart is at most this many columns wide, so every cell stays inside the
  * lattice the loader accepts (columns 0..COORD_LIMIT; a saved cell beyond it
- * is treated as invalid on reload and moved to the origin).
+ * is treated as invalid on reload and moved to the origin). Rows are not
+ * wrapped: the chart is as tall as the deepest reporting chain plus the bands
+ * and loner rows under it, and it must stay within rows 0..COORD_LIMIT, so a
+ * chain of about COORD_LIMIT (60) levels is the depth limit; a deeper chart
+ * would have its lowest tiles moved by a reload.
  */
 export const ORG_CHART_COLS = COORD_LIMIT + 1
 /** Loners (no manager, no reports) fill rows of at most this many. */

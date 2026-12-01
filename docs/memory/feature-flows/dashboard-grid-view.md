@@ -743,7 +743,9 @@ member and a missing manager makes the report a root. The chart is at most
 `COORD_LIMIT + 1` columns wide, so no saved cell is moved by a reload: a tree
 that would pass the last column starts a new band of rows below, trees are never
 split, and a manager whose reports are wider than the chart flows them onto
-further rows. With `orgLayout` on and the style Straight, `routeOrgEdges` draws
+further rows. Rows are not wrapped: a reporting chain deeper than about
+`COORD_LIMIT` (60) levels would put its lowest tiles past the last row, and a
+reload would move them. With `orgLayout` on and the style Straight, `routeOrgEdges` draws
 every line inside a lattice gap: horizontal runs in a row gap, vertical runs in
 a column gap, and only the two end stubs touch a tile (the report's top centre
 and the manager's bottom centre). Lines that share a channel get separate
