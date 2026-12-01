@@ -577,3 +577,237 @@ export function newcomerOrigin(name, layout, agents, meta) {
 /* GAP re-export so the chrome-budget unit test pins the contract in one
    place: ZONE_CHROME must fit inside the lattice gaps. */
 export { GAP_X, GAP_Y }
+
+/* ------------------------------------------------------------------ *
+ * Org chart arrange ("Arrange: Org chart").
+ *
+ * Pure and deterministic: the result depends only on the agent names, their
+ * reports-to tags and the info-tile cells, never on current positions or on
+ * input order, so arranging an arranged board changes nothing.
+ * ------------------------------------------------------------------ */
+
+/** Direct reports with no reports of their own wrap past this many. */
+export const ORG_FANOUT_ROW = 6
+/** Loners (no manager, no reports) fill rows of at most this many. */
+export const ORG_LONER_ROW = 8
+
+const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+
+/**
+ * Valid managers of each agent: the `reports-to-*` tags in tag order, minus
+ * self-reports and managers that are not agents. Keys: every agent name.
+ */
+function orgManagers(agents) {
+  const names = new Set(agents.map((a) => a.name))
+  const out = new Map()
+  for (const a of agents) {
+    const seen = new Set()
+    const list = []
+    for (const m of managersOf(a)) {
+      if (m === a.name || !names.has(m) || seen.has(m)) continue
+      seen.add(m)
+      list.push(m)
+    }
+    out.set(a.name, list)
+  }
+  return out
+}
+
+/**
+ * Agents that sit in a reporting loop (any strongly connected group of two or
+ * more, second managers included). Used for the arrange toast.
+ */
+export function orgLoopCount(agents) {
+  const mgrs = orgManagers(agents)
+  const names = [...mgrs.keys()].sort(byName)
+  const index = new Map()
+  const low = new Map()
+  const onStack = new Set()
+  const stack = []
+  let counter = 0
+  let total = 0
+  // Iterative Tarjan: fleets are small, but a long chain must not blow the stack.
+  for (const root of names) {
+    if (index.has(root)) continue
+    const work = [{ v: root, i: 0 }]
+    index.set(root, counter)
+    low.set(root, counter++)
+    stack.push(root)
+    onStack.add(root)
+    while (work.length) {
+      const f = work[work.length - 1]
+      const outs = mgrs.get(f.v)
+      if (f.i < outs.length) {
+        const w = outs[f.i++]
+        if (!index.has(w)) {
+          index.set(w, counter)
+          low.set(w, counter++)
+          stack.push(w)
+          onStack.add(w)
+          work.push({ v: w, i: 0 })
+        } else if (onStack.has(w)) {
+          low.set(f.v, Math.min(low.get(f.v), index.get(w)))
+        }
+      } else {
+        work.pop()
+        if (work.length) {
+          const p = work[work.length - 1].v
+          low.set(p, Math.min(low.get(p), low.get(f.v)))
+        }
+        if (low.get(f.v) === index.get(f.v)) {
+          let size = 0
+          let w
+          do {
+            w = stack.pop()
+            onStack.delete(w)
+            size++
+          } while (w !== f.v)
+          if (size > 1) total += size
+        }
+      }
+    }
+  }
+  return total
+}
+
+/** Placement tree: primary parent per agent, cycles broken deterministically. */
+function orgTree(agents) {
+  const mgrs = orgManagers(agents)
+  const names = [...mgrs.keys()].sort(byName)
+  const parent = new Map(names.map((n) => [n, mgrs.get(n)[0] || null]))
+  const reportCount = new Map(names.map((n) => [n, 0]))
+  for (const n of names) {
+    const p = parent.get(n)
+    if (p) reportCount.set(p, reportCount.get(p) + 1)
+  }
+  // Every node has at most one parent, so each cycle is found by a plain walk.
+  const state = new Map()
+  for (const start of names) {
+    if (state.has(start)) continue
+    const path = []
+    let cur = start
+    while (cur && !state.has(cur)) {
+      state.set(cur, 1)
+      path.push(cur)
+      cur = parent.get(cur)
+    }
+    if (cur && state.get(cur) === 1) {
+      const cycle = path.slice(path.indexOf(cur))
+      cycle.sort((a, b) => reportCount.get(b) - reportCount.get(a) || byName(a, b))
+      parent.set(cycle[0], null)
+    }
+    for (const n of path) state.set(n, 2)
+  }
+  const children = new Map(names.map((n) => [n, []]))
+  for (const n of names) if (parent.get(n)) children.get(parent.get(n)).push(n)
+  for (const list of children.values()) list.sort(byName)
+  return { names, parent, children, mgrs }
+}
+
+/** Relative block for the subtree under `name` (the manager sits at row 0). */
+function treeBlock(name, children) {
+  const kids = children.get(name)
+  if (!kids.length) return { w: 1, h: 1, cells: [[name, 0, 0]], rootC: 0, size: 1 }
+  const leaves = kids.filter((k) => !children.get(k).length)
+  const parts = []
+  if (leaves.length > ORG_FANOUT_ROW) {
+    for (const k of kids) if (children.get(k).length) parts.push(treeBlock(k, children))
+    const cells = leaves.map((n, i) => [n, i % ORG_FANOUT_ROW, Math.floor(i / ORG_FANOUT_ROW)])
+    parts.push({
+      w: ORG_FANOUT_ROW,
+      h: Math.ceil(leaves.length / ORG_FANOUT_ROW),
+      cells,
+      lo: 0,
+      hi: ORG_FANOUT_ROW - 1,
+      size: leaves.length,
+      wrapped: true,
+    })
+  } else {
+    for (const k of kids) parts.push(treeBlock(k, children))
+  }
+  let off = 0
+  let lo = Infinity
+  let hi = -Infinity
+  let h = 0
+  let size = 1
+  const cells = []
+  for (const p of parts) {
+    // A subtree's own root column; a wrapped leaf block spans all its columns.
+    const pLo = p.wrapped ? p.lo : p.rootC
+    const pHi = p.wrapped ? p.hi : p.rootC
+    lo = Math.min(lo, off + pLo)
+    hi = Math.max(hi, off + pHi)
+    for (const [n, c, r] of p.cells) cells.push([n, c + off, r + 1])
+    off += p.w
+    h = Math.max(h, p.h + 1)
+    size += p.size
+  }
+  const rootC = Math.floor((lo + hi) / 2)
+  cells.push([name, rootC, 0])
+  // The leaf-block slot (when wrapped) has its own `rootC` unused; subtrees
+  // carry theirs. Width is the sum of the parts.
+  return { w: Math.max(off, 1), h, cells, rootC, size }
+}
+
+/**
+ * "Arrange: Org chart". A report sits one row below its (first) manager, the
+ * manager is centred over its reports, trees stand side by side, agents with
+ * no reporting line fill a block under the trees. Info tiles keep their cells
+ * and the chart moves as one rigid block to the first origin it fits.
+ * Returns a layout map like `arrangeByDept`. A report with two managers sits
+ * under the first (the second line is only drawn); a reporting loop is broken
+ * at its busiest member; a missing manager makes the report a root; more than
+ * ORG_FANOUT_ROW leaf reports wrap into rows.
+ */
+export function arrangeOrgChart(agents, meta, layout = null) {
+  const { names, parent, children, mgrs } = orgTree(agents)
+  const hasReports = new Set()
+  for (const n of names) for (const m of mgrs.get(n)) hasReports.add(m)
+  const roots = []
+  const loners = []
+  // A missing manager still marks the agent as part of the org (a root).
+  const tagged = new Set(
+    agents.filter((a) => managersOf(a).some((m) => m !== a.name)).map((a) => a.name)
+  )
+  for (const n of names) {
+    if (parent.get(n)) continue
+    if (tagged.has(n) || hasReports.has(n)) roots.push(n)
+    else loners.push(n)
+  }
+  const blocks = roots.map((n) => ({ n, b: treeBlock(n, children) }))
+  blocks.sort((x, y) => y.b.size - x.b.size || byName(x.n, y.n))
+  const chart = []
+  let off = 0
+  let rows = 0
+  blocks.forEach(({ b }, i) => {
+    if (i > 0) off += 1
+    for (const [n, c, r] of b.cells) chart.push([n, c + off, r])
+    off += b.w
+    rows = Math.max(rows, b.h)
+  })
+  const lonerRow = blocks.length ? rows + 1 : 0
+  loners.sort(byName).forEach((n, i) => {
+    chart.push([n, i % ORG_LONER_ROW, lonerRow + Math.floor(i / ORG_LONER_ROW)])
+  })
+
+  const out = nonAgentEntries(layout, agents)
+  const taken = new Set(Object.values(out).map((p) => `${p.c},${p.r}`))
+  let oc = 0
+  let or_ = 0
+  if (taken.size) {
+    const ws = Object.values(out)
+    const maxC = Math.max(0, ...ws.map((p) => p.c))
+    const maxR = Math.max(0, ...ws.map((p) => p.r))
+    search: for (let r = 0; r <= maxR + 1; r++) {
+      for (let c = 0; c <= maxC + 1; c++) {
+        if (chart.every(([, cc, rr]) => !taken.has(`${cc + c},${rr + r}`))) {
+          oc = c
+          or_ = r
+          break search
+        }
+      }
+    }
+  }
+  for (const [n, c, r] of chart) out[n] = { c: c + oc, r: r + or_ }
+  return out
+}

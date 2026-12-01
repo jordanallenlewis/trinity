@@ -125,8 +125,9 @@ edits:
     kind: fork
     marker: "export function resolveConnect"
     marker: "export function edgePath"
+    marker: "export function arrangeOrgChart"
     removes: 42
-    adds: 225
+    adds: 457
     reason: Grid reporting-line geometry: the wire and draft run report to manager with the head on the manager; helpers say which end is the manager for each port; edgePath draws curved, straight (shared trunk) or direct lines and normalizeOrgPrefs reads the saved style.
 
   - path: src/frontend/tests/unit/gridOrg.spec.js
@@ -135,6 +136,13 @@ edits:
     removes: 3
     adds: 78
     reason: Unit tests for the report to manager direction, the head position and the two ports.
+
+  - path: src/frontend/tests/unit/gridOrgChart.spec.js
+    kind: fork
+    marker: "arrangeOrgChart"
+    removes: 0
+    adds: 219
+    reason: Unit and property tests for the org chart arrange (Arrange: Org chart).
 
   - path: src/frontend/e2e/grid-org-overlay.spec.js
     kind: fork
