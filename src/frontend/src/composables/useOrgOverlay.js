@@ -23,7 +23,8 @@ import {
   tidyByDept,
   newcomerOrigin,
   orgTagFits,
-  arrowheadPath,
+  resolveConnect,
+  connectDraftGeometry,
 } from '@/utils/gridOrg'
 
 /**
@@ -161,8 +162,12 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     }
   }
 
-  // --- connect drag (bottom port: manager → drop target becomes the report) ---
-  const connecting = ref(null) // { source, sx, sy, x, y }
+  // --- connect drag. Two ports, one write, arrows always report → manager:
+  //   'add-report' (bottom port): source is the manager, the drop target
+  //                 becomes its report;
+  //   'reports-to' (top port): source is the report, the drop target becomes
+  //                 its manager. ---
+  const connecting = ref(null) // { source, mode, sx, sy, x, y }
   const connectTarget = ref(null)
   let _connectRaf = 0
   let _connectEv = null
@@ -184,13 +189,20 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     connectTarget.value = null
   }
 
-  function startConnect(name, e) {
+  function startConnect(name, e, mode = 'add-report') {
     if (e.button > 0) return // only the primary button / a touch starts a drag
     const p = layout.value[name]
     if (!p || !canvasEl.value) return
     const [x, y] = cellXY(p.c, p.r)
     const [wx, wy] = _worldPoint(e)
-    connecting.value = { source: name, sx: x + CELL_W / 2, sy: y + CELL_H, x: wx, y: wy }
+    connecting.value = {
+      source: name,
+      mode,
+      sx: x + CELL_W / 2,
+      sy: mode === 'reports-to' ? y : y + CELL_H,
+      x: wx,
+      y: wy,
+    }
     hoverAgent.value = null
     _endConnectGesture()
     _connectUnbind = _bindGesture({ pointerId: e.pointerId, move: onConnectMove, up: onConnectUp, cancel: cancelConnect })
@@ -210,7 +222,9 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     const el = document.elementFromPoint(e.clientX, e.clientY)
     const tile = el && el.closest ? el.closest('.gv-tile') : null
     const name = tile ? tile.dataset.agent : null
-    connectTarget.value = name && name !== connecting.value.source ? name : null
+    connectTarget.value = resolveConnect(connecting.value.mode, connecting.value.source, name)
+      ? name
+      : null
   }
 
   async function onConnectUp() {
@@ -220,42 +234,92 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     connecting.value = null
     connectTarget.value = null
     if (!c || !target) return
-    if (!orgTagFits(REPORTS_PREFIX, c.source)) {
+    await commitConnect(c.mode, c.source, target)
+  }
+
+  /** The one write both ports (and the keyboard path) end in. */
+  async function commitConnect(mode, source, target) {
+    const link = resolveConnect(mode, source, target)
+    if (!link) return
+    const { manager, report } = link
+    if (!orgTagFits(REPORTS_PREFIX, manager)) {
       _toast(
-        `Can’t link: "${REPORTS_PREFIX}${c.source}" exceeds the 50-character tag limit. Rename the manager agent shorter, or manage this line from the agent’s tags.`,
+        `Can’t link: "${REPORTS_PREFIX}${manager}" exceeds the 50-character tag limit. Rename the manager agent shorter, or manage this line from the agent’s tags.`,
         { type: 'error' }
       )
       return
     }
     try {
-      const { previous } = await networkStore.addReportsTo(target, c.source)
-      _toast(`${target} now reports to ${c.source}`, {
-        undo: () => networkStore.setAgentTags(target, previous),
+      const { previous, next } = await networkStore.addReportsTo(report, manager)
+      if (previous === next) {
+        _toast(`${report} already reports to ${manager}`)
+        return
+      }
+      _toast(`${report} now reports to ${manager}`, {
+        undo: () => networkStore.setAgentTags(report, previous),
       })
     } catch (e) {
       _toast(
-        `Couldn’t save the reporting line (${e?.response?.status || 'network error'}). You need owner access to ${target} — retry after checking.`,
+        `Couldn’t save the reporting line (${e?.response?.status || 'network error'}). You need owner access to ${report} — retry after checking.`,
         { type: 'error' }
       )
     }
   }
 
+  // --- keyboard connect: Enter/Space on a port arms it, Enter/Space on a tile
+  // completes it, Escape cancels. Same write as the pointer drag. ---
+  const keyConnect = ref(null) // { source, mode }
+
+  function _onKeyConnectEsc(e) {
+    if (e.key === 'Escape') cancelKeyConnect()
+  }
+  function armConnect(name, mode) {
+    if (keyConnect.value && keyConnect.value.source === name && keyConnect.value.mode === mode) {
+      cancelKeyConnect()
+      return
+    }
+    keyConnect.value = { source: name, mode }
+    window.addEventListener('keydown', _onKeyConnectEsc)
+  }
+  function cancelKeyConnect() {
+    keyConnect.value = null
+    window.removeEventListener('keydown', _onKeyConnectEsc)
+  }
+  /** Returns true when the key press was consumed as a connect pick. */
+  async function pickConnect(target) {
+    const k = keyConnect.value
+    if (!k) return false
+    if (!resolveConnect(k.mode, k.source, target)) return true // self / info tile: stay armed
+    cancelKeyConnect()
+    await commitConnect(k.mode, k.source, target)
+    return true
+  }
+  const keyConnectHint = computed(() => {
+    const k = keyConnect.value
+    if (!k) return ''
+    return k.mode === 'reports-to'
+      ? `Choose who ${k.source} reports to: Tab to an agent tile and press Enter. Escape cancels.`
+      : `Choose an agent that reports to ${k.source}: Tab to an agent tile and press Enter. Escape cancels.`
+  })
+
   const connectDraft = computed(() => {
     const c = connecting.value
     if (!c) return null
-    const s = c.y >= c.sy ? 1 : -1
-    const k = Math.min(120, Math.max(30, Math.abs(c.y - c.sy) * 0.4))
-    return {
-      d: `M ${c.sx} ${c.sy} C ${c.sx} ${c.sy + s * k}, ${c.x} ${c.y - s * k}, ${c.x} ${c.y}`,
-      ah: arrowheadPath(c.x, c.y, true, s),
-    }
+    return connectDraftGeometry(c.mode, c.sx, c.sy, c.x, c.y)
+  })
+
+  /** Live pill text for the in-flight drag, e.g. "a will report to b". */
+  const connectPill = computed(() => {
+    const c = connecting.value
+    const link = c && connectTarget.value ? resolveConnect(c.mode, c.source, connectTarget.value) : null
+    return link ? `${link.report} will report to ${link.manager}` : ''
   })
 
   async function removeEdge(e) {
     try {
       const { previous } = await networkStore.removeReportsTo(e.report, e.manager)
       hoverEdge.value = null
-      _toast(`Removed reporting line ${e.manager} → ${e.report}`, {
+      _toast(`Removed reporting line ${e.report} → ${e.manager}`, {
         undo: () => networkStore.setAgentTags(e.report, previous),
       })
     } catch (err) {
@@ -506,6 +570,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     if (connecting.value || _connectUnbind) cancelConnect()
     if (zoneDrag.value || _zoneUnbind) cancelZoneDrag()
     dropZone.value = null
+    cancelKeyConnect()
   }
 
   function destroy() {
@@ -525,6 +590,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     zones,
     wireLayer,
     connectDraft,
+    connectPill,
     zoneSockets,
     // hover / drag state
     hoverAgent,
@@ -540,6 +606,11 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     onEdgeLeave,
     edgeClass,
     startConnect,
+    armConnect,
+    cancelKeyConnect,
+    pickConnect,
+    keyConnect,
+    keyConnectHint,
     removeEdge,
     trackDropZone,
     commitDrop,

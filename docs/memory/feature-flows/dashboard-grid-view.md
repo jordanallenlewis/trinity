@@ -686,7 +686,8 @@ Organizational layer over the same lattice; OSS-core. Full requirement:
 
 **Data model (namespaced tags, no schema change).** Department =
 `dept-<name>` tag; reporting line = `reports-to-<agent>` tag on the REPORT
-agent (direction = which row carries the tag). Prefix constants live twice by
+agent (direction in storage = which row carries the tag; on the canvas every
+arrow is drawn report → manager, head on the manager). Prefix constants live twice by
 contract: `src/backend/db/tags.py` (`ORG_TAG_PREFIXES`) and
 `src/frontend/src/utils/gridOrg.js` — keep in sync.
 

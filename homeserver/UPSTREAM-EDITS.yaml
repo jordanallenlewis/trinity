@@ -90,18 +90,20 @@ edits:
     marker: "function onWindowBlur() {"
     marker: "const PINCH_GAIN = 6"
     marker: "function onWireClick(edge) {"
-    removes: 15
-    adds: 111
-    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below. Also the fork's drag reliability fixes (a cancelled tile drag, window blur, wheel and pinch zoom, pan after a mid-pan zoom, pan from a reporting line); they go with grid-drag-reliability.spec.js.
+    marker: "Reporting line (report → manager)"
+    removes: 22
+    adds: 119
+    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below. The same file also carries the fork's grid org-line changes (arrows point report to manager, a top and a bottom connect port); those stay when the pan fix is dropped. Also the fork's drag reliability fixes (a cancelled tile drag, window blur, wheel and pinch zoom, pan after a mid-pan zoom, pan from a reporting line); they go with grid-drag-reliability.spec.js.
 
   - path: src/frontend/src/composables/useOrgOverlay.js
     kind: fork
     marker: "function _bindGesture({ pointerId, move, up, cancel }) {"
     marker: "function cancelConnect() {"
     marker: "function cancelZoneDrag() {"
-    removes: 27
-    adds: 72
-    reason: The reporting-line drag and the department block move end on pointercancel, window blur and Escape, ignore a second pointer and a non-primary button. Goes with grid-drag-reliability.spec.js.
+    marker: "async function commitConnect"
+    removes: 46
+    adds: 162
+    reason: The reporting-line drag and the department block move end on pointercancel, window blur and Escape, ignore a second pointer and a non-primary button (grid-drag-reliability.spec.js). Grid reporting lines point report to manager; both connect ports share one write path and a keyboard route.
 
   - path: src/frontend/e2e/grid-drag-reliability.spec.js
     kind: fork
@@ -116,6 +118,48 @@ edits:
     removes: 0
     adds: 106
     reason: The end-to-end test that comes with the grid pan fix (FleetGrid.vue above). It goes when the fix does.
+
+  - path: src/frontend/src/utils/gridOrg.js
+    kind: fork
+    marker: "export function resolveConnect"
+    removes: 14
+    adds: 58
+    reason: Grid reporting-line geometry: the wire and draft run report to manager with the head on the manager; helpers say which end is the manager for each port.
+
+  - path: src/frontend/tests/unit/gridOrg.spec.js
+    kind: fork
+    marker: "resolveConnect (which end is the manager)"
+    removes: 3
+    adds: 78
+    reason: Unit tests for the report to manager direction, the head position and the two ports.
+
+  - path: src/frontend/e2e/grid-org-overlay.spec.js
+    kind: fork
+    marker: "report→manager arrows"
+    removes: 1
+    adds: 1
+    reason: Header comment now says report to manager.
+
+  - path: src/frontend/e2e/grid-org-direction.spec.js
+    kind: fork
+    marker: "Grid reporting lines point report -> manager"
+    removes: 0
+    adds: 147
+    reason: End-to-end test for the arrow direction, the legend and both connect ports. It lists with the other fork-added grid spec.
+
+  - path: docs/memory/requirements/core-agent.md
+    kind: fork
+    marker: "report→manager arrows (the head sits on the manager"
+    removes: 1
+    adds: 1
+    reason: Grid org overlay requirement now describes the report to manager arrows and both ports.
+
+  - path: docs/memory/feature-flows/dashboard-grid-view.md
+    kind: fork
+    marker: "arrow is drawn report"
+    removes: 1
+    adds: 2
+    reason: Grid feature flow describes the arrow direction and both ports.
 
   - path: src/frontend/index.html
     kind: fork

@@ -16,6 +16,9 @@ import {
   computeZones,
   zoneAt,
   computeEdges,
+  arrowheadPath,
+  resolveConnect,
+  connectDraftGeometry,
   arrangeByDept,
   tidyByDept,
   newcomerOrigin,
@@ -149,10 +152,82 @@ describe('computeEdges', () => {
     expect(edges).toHaveLength(0)
   })
 
-  it('stacked tiles connect bottom-of-manager to top-of-report', () => {
+  it('stacked tiles run from top-of-report up to bottom-of-manager', () => {
     const [e] = computeEdges(layout, [agent('boss'), agent('rep', ['reports-to-boss'])])
-    // Manager anchor y = bottom edge of row 0 (CELL_H = 216); path starts there.
-    expect(e.d.startsWith('M 192 216')).toBe(true)
+    // Report (row 1) top edge y = 1 * (CELL_H + GAP_Y) = 266; manager (row 0)
+    // bottom edge y = CELL_H = 216. The path starts at the report.
+    expect(e.d.startsWith('M 192 266')).toBe(true)
+    expect(e.d.endsWith('192 216')).toBe(true)
+  })
+
+  it('the arrowhead sits at the manager end, pointing into the manager', () => {
+    const [e] = computeEdges(layout, [agent('boss'), agent('rep', ['reports-to-boss'])])
+    // Tip on the manager's bottom edge (192, 216); base 8px further from it.
+    expect(e.ah).toBe(arrowheadPath(192, 216, true, -1))
+    expect(e.ah.startsWith('M 192 216')).toBe(true)
+    expect(e.ah).toContain('224')
+  })
+
+  it('the head follows the manager when the manager is below or beside', () => {
+    const below = { boss: { c: 0, r: 1 }, rep: { c: 0, r: 0 } }
+    const [d] = computeEdges(below, [agent('boss'), agent('rep', ['reports-to-boss'])])
+    // Report bottom (192, 216) -> manager top (192, 266); head tip at the manager.
+    expect(d.d.startsWith('M 192 216')).toBe(true)
+    expect(d.ah.startsWith('M 192 266')).toBe(true)
+    const beside = { boss: { c: 1, r: 0 }, rep: { c: 0, r: 0 } }
+    const [h] = computeEdges(beside, [agent('boss'), agent('rep', ['reports-to-boss'])])
+    // Report right edge x = 384 -> manager left edge x = 424.
+    expect(h.d.startsWith('M 384 108')).toBe(true)
+    expect(h.ah.startsWith('M 424 108')).toBe(true)
+  })
+
+  it('stored data is unchanged: edge ids and fields still key off the report tag', () => {
+    const [e] = computeEdges(layout, [agent('boss'), agent('rep', ['reports-to-boss'])])
+    expect(e.id).toBe('rep→boss')
+    expect({ m: e.manager, r: e.report }).toEqual({ m: 'boss', r: 'rep' })
+  })
+})
+
+describe('resolveConnect (which end is the manager)', () => {
+  it('bottom port: the source is the manager, the drop target the report', () => {
+    expect(resolveConnect('add-report', 'boss', 'rep')).toEqual({ manager: 'boss', report: 'rep' })
+  })
+  it('top port: the source is the report, the drop target the manager', () => {
+    expect(resolveConnect('reports-to', 'rep', 'boss')).toEqual({ manager: 'boss', report: 'rep' })
+  })
+  it('both ports write the same pair for the same relationship', () => {
+    expect(resolveConnect('add-report', 'boss', 'rep')).toEqual(resolveConnect('reports-to', 'rep', 'boss'))
+  })
+  it('rejects self-drops, missing targets, unknown modes and info tiles', () => {
+    expect(resolveConnect('add-report', 'a', 'a')).toBe(null)
+    expect(resolveConnect('reports-to', 'a', 'a')).toBe(null)
+    expect(resolveConnect('reports-to', 'a', null)).toBe(null)
+    expect(resolveConnect('sideways', 'a', 'b')).toBe(null)
+    expect(resolveConnect('add-report', 'a', 'widget:fleet-summary')).toBe(null)
+    expect(resolveConnect('reports-to', 'widget:fleet-summary', 'a')).toBe(null)
+  })
+})
+
+describe('connectDraftGeometry (draft head at the manager end)', () => {
+  it('bottom port: path ends at the source (manager), head there', () => {
+    const g = connectDraftGeometry('add-report', 100, 200, 100, 400)
+    expect(g.head).toBe('source')
+    expect(g.d.startsWith('M 100 400')).toBe(true) // starts at the cursor (report)
+    expect(g.d.endsWith('100 200')).toBe(true)
+    expect(g.ah.startsWith('M 100 200')).toBe(true)
+  })
+  it('top port: path ends at the cursor (manager), head there', () => {
+    const g = connectDraftGeometry('reports-to', 100, 300, 100, 50)
+    expect(g.head).toBe('cursor')
+    expect(g.d.startsWith('M 100 300')).toBe(true) // starts at the source (report)
+    expect(g.d.endsWith('100 50')).toBe(true)
+    expect(g.ah.startsWith('M 100 50')).toBe(true)
+  })
+  it('both ports draw the same wire for the same two points', () => {
+    const a = connectDraftGeometry('add-report', 100, 200, 100, 400) // manager=source(200)
+    const b = connectDraftGeometry('reports-to', 100, 400, 100, 200) // report=source(400)
+    expect(a.d).toBe(b.d)
+    expect(a.ah).toBe(b.ah)
   })
 })
 

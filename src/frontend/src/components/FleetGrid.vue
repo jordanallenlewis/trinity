@@ -40,7 +40,7 @@
         </div>
       </template>
 
-      <!-- PROTOTYPE org overlay — reporting lines (manager → report) -->
+      <!-- PROTOTYPE org overlay — reporting lines (report → manager) -->
       <svg
         v-if="wireLayer"
         class="gv-wires"
@@ -74,12 +74,12 @@
         v-if="hoverEdge && !connecting"
         class="gv-edgechip"
         :style="{ left: hoverEdge.mid.x + 'px', top: hoverEdge.mid.y + 'px' }"
-      >{{ hoverEdge.manager }} → {{ hoverEdge.report }} · click line to remove</div>
+      >{{ hoverEdge.report }} → {{ hoverEdge.manager }} · click line to remove</div>
       <div
         v-if="connecting && connectTarget"
         class="gv-connectpill"
         :style="{ left: connecting.x + 'px', top: connecting.y + 22 + 'px' }"
-      >{{ connectTarget }} will report to {{ connecting.source }}</div>
+      >{{ connectPill }}</div>
 
       <div
         class="gv-grid"
@@ -149,8 +149,8 @@
           />
           <div v-else class="gv-tile-far">{{ agent.name }}</div>
           <!-- PROTOTYPE org overlay: bottom connector — drag DOWN onto
-               another agent to make it report to this one (org-chart
-               direction: manager above, report below) -->
+               another agent to make it report to this one (the wire is
+               drawn report → manager, arrowhead at this tile) -->
           <span
             v-if="showLines && visibleNames.has(agent.name)"
             class="gv-handle nodrag"
@@ -316,9 +316,9 @@
       <span><i class="ls"></i>Scheduled</span>
       <span><i class="lm"></i>Manual · MCP</span>
       <span><i class="le"></i>External</span>
-      <span v-if="showLines" class="lrep" title="Reporting line (manager → report)">
+      <span v-if="showLines" class="lrep" title="Reporting line (report → manager)">
         <svg viewBox="0 0 22 8" width="22" height="8" aria-hidden="true"><path d="M0 4 H14" stroke="currentColor" stroke-width="1.5" fill="none"></path><path d="M13 0.8 L21 4 L13 7.2 Z" fill="currentColor"></path></svg>
-        Reporting
+        <span class="sr-only">Arrow points from the report to its manager. </span>Reports to
       </span>
     </div>
   </div>
@@ -589,6 +589,7 @@ const {
   zones,
   wireLayer,
   connectDraft,
+  connectPill,
   zoneSockets,
   hoverAgent,
   hoverEdge,

@@ -216,10 +216,11 @@ export function arrowheadPath(bx, by, vertical, s) {
 }
 
 /**
- * Reporting edges as world-space cubic paths, manager → report (arrowhead at
- * the report — direction IS the payload, so every edge carries `ah`).
- * Anchors sit on the facing tile edges along the dominant axis. Edges whose
- * endpoint isn't placed (dangling tag, filtered roster) are skipped.
+ * Reporting edges as world-space cubic paths, report → manager (arrowhead at
+ * the manager — "reports to" reads along the arrow; the stored `reports-to-*`
+ * tag still lives on the report). Anchors sit on the facing tile edges along
+ * the dominant axis. Edges whose endpoint isn't placed (dangling tag,
+ * filtered roster) are skipped.
  */
 export function computeEdges(layout, agents) {
   const placed = new Set(Object.keys(layout))
@@ -237,19 +238,21 @@ export function computeEdges(layout, agents) {
       const rx = rx0 + CELL_W / 2
       const ry = ry0 + CELL_H / 2
       const vertical = Math.abs(ry - my) >= Math.abs(rx - mx)
+      // The path runs report (a) -> manager (b); `s` is the travel direction,
+      // so the head at b points into the manager.
       let ax, ay, bx, by, s
       if (vertical) {
-        s = ry > my ? 1 : -1
-        ax = mx
-        ay = my + (s * CELL_H) / 2
-        bx = rx
-        by = ry - (s * CELL_H) / 2
+        s = my > ry ? 1 : -1
+        ax = rx
+        ay = ry + (s * CELL_H) / 2
+        bx = mx
+        by = my - (s * CELL_H) / 2
       } else {
-        s = rx > mx ? 1 : -1
-        ax = mx + (s * CELL_W) / 2
-        ay = my
-        bx = rx - (s * CELL_W) / 2
-        by = ry
+        s = mx > rx ? 1 : -1
+        ax = rx + (s * CELL_W) / 2
+        ay = ry
+        bx = mx - (s * CELL_W) / 2
+        by = my
       }
       edges.push({
         id: `${a.name}→${manager}`,
@@ -262,6 +265,47 @@ export function computeEdges(layout, agents) {
     }
   }
   return edges
+}
+
+/**
+ * The two connect gestures. `add-report` is the bottom port (drag from a
+ * manager down to a report); `reports-to` is the top port (drag from a report
+ * up to its manager). Both write the same `reports-to-<manager>` tag on the
+ * report; only which tile is the drag SOURCE differs.
+ */
+export const CONNECT_MODES = ['add-report', 'reports-to']
+
+/**
+ * Who is the report and who is the manager once a connect drag drops on
+ * `target`? Returns null for anything that can't be a reporting line: no
+ * target, a self-drop, an unknown mode, or an info tile on either end (an info
+ * tile is not an org node). Shared by both ports so the rules cannot diverge.
+ */
+export function resolveConnect(mode, source, target) {
+  if (!source || !target || source === target) return null
+  if (isWidgetKey(source) || isWidgetKey(target)) return null
+  if (mode === 'add-report') return { manager: source, report: target }
+  if (mode === 'reports-to') return { manager: target, report: source }
+  return null
+}
+
+/**
+ * Draft line while a connect drag is in flight, drawn report -> manager like
+ * a committed wire so both ports read the same way: the arrowhead always sits
+ * at the MANAGER end. `(sx, sy)` is the source port, `(x, y)` the cursor.
+ * `head` names the end that carries the arrowhead ('source' | 'cursor').
+ */
+export function connectDraftGeometry(mode, sx, sy, x, y) {
+  const managerIsSource = mode === 'add-report'
+  const from = managerIsSource ? { x, y } : { x: sx, y: sy } // report end
+  const to = managerIsSource ? { x: sx, y: sy } : { x, y } // manager end
+  const s = to.y >= from.y ? 1 : -1
+  const k = Math.min(120, Math.max(30, Math.abs(to.y - from.y) * 0.4))
+  return {
+    d: `M ${from.x} ${from.y} C ${from.x} ${from.y + s * k}, ${to.x} ${to.y - s * k}, ${to.x} ${to.y}`,
+    ah: arrowheadPath(to.x, to.y, true, s),
+    head: managerIsSource ? 'source' : 'cursor',
+  }
 }
 
 function blockCols(n) {
