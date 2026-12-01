@@ -305,6 +305,22 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
   let zdStartY = 0
   let _zoneRaf = 0
   let _zoneEv = null
+  let _zoneUnbind = null
+
+  function _endZoneGesture() {
+    if (_zoneUnbind) _zoneUnbind()
+    _zoneUnbind = null
+    if (_zoneRaf) {
+      cancelAnimationFrame(_zoneRaf)
+      _zoneRaf = 0
+    }
+  }
+
+  /** Abandon the block move: the tiles go back, nothing is written. */
+  function cancelZoneDrag() {
+    _endZoneGesture()
+    zoneDrag.value = null
+  }
 
   function zoneStyle(z) {
     const style = {
@@ -340,8 +356,8 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
       valid: true,
     }
     hoverAgent.value = null
-    window.addEventListener('pointermove', onZoneDragMove)
-    window.addEventListener('pointerup', onZoneDragUp, { once: true })
+    _endZoneGesture()
+    _zoneUnbind = _bindGesture({ move: onZoneDragMove, up: onZoneDragUp, cancel: cancelZoneDrag })
   }
 
   function _zoneTargetsValid(zd, dc, dr) {
@@ -379,11 +395,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
   }
 
   function onZoneDragUp() {
-    window.removeEventListener('pointermove', onZoneDragMove)
-    if (_zoneRaf) {
-      cancelAnimationFrame(_zoneRaf)
-      _zoneRaf = 0
-    }
+    _endZoneGesture()
     const zd = zoneDrag.value
     zoneDrag.value = null
     if (!zd || (zd.dc === 0 && zd.dr === 0)) return
@@ -481,19 +493,13 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
   /** Roster changed mid-gesture: drop every in-flight org drag. */
   function cancelOrgDrags() {
     if (connecting.value || _connectUnbind) cancelConnect()
-    if (zoneDrag.value) {
-      window.removeEventListener('pointermove', onZoneDragMove)
-      zoneDrag.value = null
-    }
+    if (zoneDrag.value || _zoneUnbind) cancelZoneDrag()
     dropZone.value = null
   }
 
   function destroy() {
     cancelOrgDrags()
-    window.removeEventListener('pointerup', onZoneDragUp)
     clearTimeout(_toastTimer)
-    if (_connectRaf) cancelAnimationFrame(_connectRaf)
-    if (_zoneRaf) cancelAnimationFrame(_zoneRaf)
   }
 
   return {

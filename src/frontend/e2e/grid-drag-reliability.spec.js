@@ -44,6 +44,60 @@ async function touchPad(page) {
   }
 }
 
+async function setTags(page, agent, tags) {
+  const status = await page.evaluate(
+    async ([name, tagList]) => {
+      const res = await fetch(`/api/agents/${name}/tags`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${localStorage.getItem('token')}`,
+        },
+        body: JSON.stringify({ tags: tagList }),
+      })
+      return res.status
+    },
+    [agent, tags]
+  )
+  expect(status).toBe(200)
+}
+
+async function getTags(page, agent) {
+  return page.evaluate(async (name) => {
+    const res = await fetch(`/api/agents/${name}/tags`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+    })
+    if (!res.ok) return []
+    return (await res.json()).tags || []
+  }, agent)
+}
+
+const tileTransform = (page, name) =>
+  page.locator(`.gv-tile[data-agent="${name}"]`).evaluate((el) => el.style.transform)
+
+// Position of every tile, by agent name.
+const allTransforms = (page) =>
+  page.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll('.gv-tile')].map((t) => [t.dataset.agent, t.style.transform])
+    )
+  )
+
+// The block under the pointer is whichever zone header is on top there: a
+// department whose tiles sit inside another department's frame can lose
+// the press to it. Read what actually moves, not a tile we assume moves.
+async function pressedBlock(page, before) {
+  await expect(page.locator('.gv-tile.blockdrag').first()).toBeVisible()
+  const names = await page
+    .locator('.gv-tile.blockdrag')
+    .evaluateAll((els) => els.map((el) => el.dataset.agent))
+  return { names, home: Object.fromEntries(names.map((n) => [n, before[n]])) }
+}
+const blockAt = async (page, names) => {
+  const now = await allTransforms(page)
+  return Object.fromEntries(names.map((n) => [n, now[n]]))
+}
+
 const loseFocus = (page) => page.evaluate(() => window.dispatchEvent(new Event('blur')))
 
 test.describe('grid drag gestures end cleanly', () => {
@@ -91,6 +145,79 @@ test.describe('grid drag gestures end cleanly', () => {
       await expect(draft(page)).toHaveCount(1)
       await touch.cancel()
       await expect(draft(page)).toHaveCount(0)
+    })
+  })
+
+  test.describe('department block move (zone header)', () => {
+    let priorTags = null
+
+    test.afterEach(async ({ page }) => {
+      if (priorTags !== null) await setTags(page, 'trinity-system', priorTags)
+      priorTags = null
+    })
+
+    async function beginBlockMove(page, { touch = false, tall = false } = {}) {
+      // A tall viewport leaves empty rows below the fleet to drop into.
+      if (tall) await page.setViewportSize({ width: 1280, height: 2400 })
+      await gotoGrid(page)
+      priorTags = await getTags(page, 'trinity-system')
+      await setTags(page, 'trinity-system', ['dept-e2e-drag'])
+      const head = page.locator('.gv-zone', { hasText: 'e2e-drag' }).locator('.gv-zonehead')
+      await expect(head).toBeVisible({ timeout: 15000 })
+      // Zoom in around the header: at the fitted zoom it is a few pixels tall
+      // and a finger lands on the tile beside it instead.
+      const [hx, hy] = await center(head)
+      await page.mouse.move(hx, hy)
+      await page.mouse.wheel(0, -500)
+      await page.waitForTimeout(200)
+      const [x, y] = await center(head)
+      const before = await allTransforms(page)
+      if (touch) {
+        const pad = await touchPad(page)
+        await pad.start(x, y)
+        for (let i = 1; i <= 5; i++) await pad.move(x + 20 * i, y)
+        return { pad, ...(await pressedBlock(page, before)) }
+      }
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + 100, y, { steps: 5 })
+      return { x, y, ...(await pressedBlock(page, before)) }
+    }
+    const dragging = (page) => page.locator('.gv-zone.blockdragging')
+
+    test('@smoke window blur mid-drag puts the block back', async ({ page }) => {
+      const { names, home } = await beginBlockMove(page)
+      await expect(dragging(page)).toHaveCount(1)
+      await loseFocus(page)
+      await expect(dragging(page)).toHaveCount(0)
+      await page.mouse.up()
+      expect(await blockAt(page, names)).toEqual(home)
+    })
+
+    test('@smoke Escape mid-drag puts the block back', async ({ page }) => {
+      const { names, home } = await beginBlockMove(page)
+      await expect(dragging(page)).toHaveCount(1)
+      await page.keyboard.press('Escape')
+      await expect(dragging(page)).toHaveCount(0)
+      await page.mouse.up()
+      expect(await blockAt(page, names)).toEqual(home)
+    })
+
+    test('releasing the pointer still commits the block move', async ({ page }) => {
+      const { names, home, x, y } = await beginBlockMove(page, { tall: true })
+      await page.mouse.move(x, y + 1500, { steps: 10 })
+      await page.mouse.up()
+      await expect
+        .poll(() => blockAt(page, names), { timeout: 5000 })
+        .not.toEqual(home)
+    })
+
+    test('@smoke a cancelled touch puts the block back', async ({ page }) => {
+      const { pad, names, home } = await beginBlockMove(page, { touch: true })
+      await expect(dragging(page)).toHaveCount(1)
+      await pad.cancel()
+      await expect(dragging(page)).toHaveCount(0)
+      expect(await blockAt(page, names)).toEqual(home)
     })
   })
 })
