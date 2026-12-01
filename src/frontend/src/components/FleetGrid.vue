@@ -9,6 +9,7 @@
     @dragstart="onCanvasDragStart"
     @pointerup="endPan"
     @pointercancel="endPan"
+    @lostpointercapture="endPan"
   >
     <div class="gv-world" :style="worldStyle">
       <!-- PROTOTYPE org overlay — derived department zones (hull model):
@@ -789,6 +790,13 @@ function abandonTileDrag() {
   cancelOrgDrags()
 }
 
+// The window lost focus mid-gesture: a pointer release that happens while it
+// is away is never seen, so every canvas gesture ends here.
+function onWindowBlur() {
+  abandonTileDrag()
+  endPan()
+}
+
 function onTilePointerCancel(e) {
   if (e.pointerId !== dragPointerId) return
   abandonTileDrag()
@@ -981,7 +989,7 @@ onMounted(() => {
   // Wheel needs passive:false to preventDefault page scroll.
   canvasEl.value.addEventListener('wheel', onWheel, { passive: false })
   window.addEventListener('keydown', onOrgKeydown)
-  window.addEventListener('blur', abandonTileDrag)
+  window.addEventListener('blur', onWindowBlur)
   // A debounced layout write must survive the tab going away (ent#413). Its
   // own listener, not the store's visibility poll hook, which `stopPolling`
   // tears down.
@@ -1007,7 +1015,7 @@ onBeforeUnmount(() => {
   clearTimeout(snapFallbackTimer)
   if (rafId) cancelAnimationFrame(rafId)
   window.removeEventListener('keydown', onOrgKeydown)
-  window.removeEventListener('blur', abandonTileDrag)
+  window.removeEventListener('blur', onWindowBlur)
   destroyOrg()
 })
 </script>

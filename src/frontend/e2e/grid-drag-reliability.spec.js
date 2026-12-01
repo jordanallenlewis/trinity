@@ -99,6 +99,20 @@ const blockAt = async (page, names) => {
   return Object.fromEntries(names.map((n) => [n, now[n]]))
 }
 
+const world = (page) =>
+  page.locator('.gv-world').evaluate((el) => {
+    const m = (el.style.transform || '').match(
+      /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([-\d.]+)\)/
+    )
+    return m ? { x: +m[1], y: +m[2], z: +m[3] } : null
+  })
+
+// Well away from tiles, legend and controls.
+async function emptyPoint(page) {
+  const box = await page.locator('.fleet-canvas').boundingBox()
+  return [box.x + box.width - 60, box.y + box.height - 90]
+}
+
 const loseFocus = (page) => page.evaluate(() => window.dispatchEvent(new Event('blur')))
 
 test.describe('grid drag gestures end cleanly', () => {
@@ -380,6 +394,43 @@ test.describe('grid drag gestures end cleanly', () => {
       await expect
         .poll(() => tileTransform(page, NAME), { timeout: 5000 })
         .not.toBe(home)
+    })
+  })
+
+  test.describe('canvas pan', () => {
+    async function beginPan(page) {
+      await gotoGrid(page)
+      const [x, y] = await emptyPoint(page)
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x - 40, y, { steps: 4 })
+      await expect(page.locator('.fleet-canvas.panning')).toHaveCount(1)
+      return { x, y }
+    }
+
+    test('@smoke window blur mid-pan ends the pan', async ({ page }) => {
+      const { x, y } = await beginPan(page)
+      await loseFocus(page)
+      await expect(page.locator('.fleet-canvas.panning')).toHaveCount(0)
+      // The release happened while the window was away: later moves must not pan.
+      const before = await world(page)
+      await page.mouse.move(x - 140, y - 60, { steps: 4 })
+      expect(await world(page)).toEqual(before)
+      await page.mouse.up()
+    })
+
+    test('@smoke losing pointer capture mid-pan ends the pan', async ({ page }) => {
+      await beginPan(page)
+      await page.evaluate(() => {
+        const canvas = document.querySelector('.fleet-canvas')
+        // Whichever pointer holds the capture lets go, as it does when the
+        // captured element is re-rendered or the browser takes the pointer.
+        for (let id = 0; id < 40; id++) {
+          if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
+        }
+      })
+      await expect(page.locator('.fleet-canvas.panning')).toHaveCount(0)
+      await page.mouse.up()
     })
   })
 })
