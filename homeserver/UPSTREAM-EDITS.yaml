@@ -86,9 +86,29 @@ edits:
     marker: '@dragstart="onCanvasDragStart"'
     marker: "if (sel && !sel.isCollapsed) sel.removeAllRanges()"
     marker: "if (el?.closest('input, textarea, [contenteditable=\"true\"]')) return"
+    marker: "function abandonTileDrag() {"
+    marker: "function onWindowBlur() {"
+    marker: "const PINCH_GAIN = 6"
+    marker: "function onWireClick(edge) {"
+    removes: 15
+    adds: 111
+    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below. Also the fork's drag reliability fixes (a cancelled tile drag, window blur, wheel and pinch zoom, pan after a mid-pan zoom, pan from a reporting line); they go with grid-drag-reliability.spec.js.
+
+  - path: src/frontend/src/composables/useOrgOverlay.js
+    kind: fork
+    marker: "function _bindGesture({ pointerId, move, up, cancel }) {"
+    marker: "function cancelConnect() {"
+    marker: "function cancelZoneDrag() {"
+    removes: 27
+    adds: 72
+    reason: The reporting-line drag and the department block move end on pointercancel, window blur and Escape, ignore a second pointer and a non-primary button. Goes with grid-drag-reliability.spec.js.
+
+  - path: src/frontend/e2e/grid-drag-reliability.spec.js
+    kind: fork
+    marker: "Grid drag gestures must always end cleanly."
     removes: 0
-    adds: 21
-    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below.
+    adds: 530
+    reason: The end-to-end tests for the grid drag reliability fixes (FleetGrid.vue and useOrgOverlay.js above).
 
   - path: src/frontend/e2e/grid-pan-native-drag.spec.js
     kind: carried
