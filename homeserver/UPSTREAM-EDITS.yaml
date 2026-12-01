@@ -93,7 +93,7 @@ edits:
     marker: "Reporting line (report → manager)"
     marker: "Line style"
     removes: 36
-    adds: 285
+    adds: 290
     reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below. The same file also carries the fork's grid org-line changes (arrows point report to manager, a top and a bottom connect port); those stay when the pan fix is dropped. Also the fork's drag reliability fixes (a cancelled tile drag, window blur, wheel and pinch zoom, pan after a mid-pan zoom, pan from a reporting line); they go with grid-drag-reliability.spec.js.
 
   - path: src/frontend/src/composables/useOrgOverlay.js

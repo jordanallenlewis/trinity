@@ -1718,7 +1718,12 @@ onBeforeUnmount(() => {
   bottom: -7px;
 }
 .gv-handle-top {
-  top: -7px;
+  top: -4px;
+}
+/* The top port reaches only a few px above the tile, so a press on the
+   department header just above the tile still starts a block move. */
+.gv-handle-top::before {
+  inset: 0 -8px -8px;
 }
 /* A larger invisible hit area than the 14px dot (fingers, imprecise pointers). */
 .gv-handle::before {
