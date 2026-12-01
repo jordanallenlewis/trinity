@@ -409,10 +409,27 @@ function zoomStep(factor) {
   zoomAt(canvasW.value / 2, canvasH.value / 2, vz.value * factor)
 }
 
+// One wheel notch is about 100 px in Chrome but 3 lines in Firefox, and a
+// trackpad pinch arrives as ctrl + wheel with deltas of a few px. Normalise to
+// pixels, give a pinch a gain of its own, and cap one event's step so a mouse
+// wheel held with ctrl cannot jump the zoom across its whole range.
+const WHEEL_PX_PER_LINE = 33
+const WHEEL_PX_PER_PAGE = 400
+const WHEEL_ZOOM_RATE = 0.0018
+const PINCH_GAIN = 6
+const WHEEL_STEP_CAP = 0.5
+
 function onWheel(e) {
   e.preventDefault()
   const rect = canvasEl.value.getBoundingClientRect()
-  const factor = Math.exp(-e.deltaY * 0.0018)
+  const px =
+    e.deltaMode === 1
+      ? e.deltaY * WHEEL_PX_PER_LINE
+      : e.deltaMode === 2
+        ? e.deltaY * WHEEL_PX_PER_PAGE
+        : e.deltaY
+  const step = -px * WHEEL_ZOOM_RATE * (e.ctrlKey ? PINCH_GAIN : 1)
+  const factor = Math.exp(Math.max(-WHEEL_STEP_CAP, Math.min(WHEEL_STEP_CAP, step)))
   zoomAt(e.clientX - rect.left, e.clientY - rect.top, vz.value * factor)
 }
 

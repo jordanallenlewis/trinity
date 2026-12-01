@@ -433,4 +433,53 @@ test.describe('grid drag gestures end cleanly', () => {
       await page.mouse.up()
     })
   })
+
+  test.describe('wheel and pinch zoom', () => {
+    async function zoomAfter(page, wheelInit, ctrl = false) {
+      const [x, y] = await emptyPoint(page)
+      await page.mouse.move(x, y)
+      const before = (await world(page)).z
+      await page.evaluate(
+        ([px, py, init, ctrlKey]) => {
+          const canvas = document.querySelector('.fleet-canvas')
+          canvas.dispatchEvent(
+            new WheelEvent('wheel', {
+              ...init,
+              ctrlKey,
+              clientX: px,
+              clientY: py,
+              bubbles: true,
+              cancelable: true,
+            })
+          )
+        },
+        [x, y, wheelInit, ctrl]
+      )
+      return (await world(page)).z / before
+    }
+
+    test('@smoke one notch of a line-mode wheel zooms like a pixel-mode notch', async ({ page }) => {
+      await gotoGrid(page)
+      // Firefox reports a wheel notch as 3 lines, not 100 pixels.
+      const ratio = await zoomAfter(page, { deltaY: -3, deltaMode: 1 })
+      expect(ratio).toBeGreaterThan(1.1)
+    })
+
+    test('@smoke a trackpad pinch (ctrl + small wheel deltas) zooms at a usable rate', async ({
+      page,
+    }) => {
+      await gotoGrid(page)
+      // Ten events of 4 px: the size of a deliberate pinch.
+      let total = 1
+      for (let i = 0; i < 10; i++) total *= await zoomAfter(page, { deltaY: -4 }, true)
+      expect(total).toBeGreaterThan(1.5)
+    })
+
+    test('a pixel-mode wheel notch keeps its rate', async ({ page }) => {
+      await gotoGrid(page)
+      const ratio = await zoomAfter(page, { deltaY: -100 })
+      expect(ratio).toBeGreaterThan(1.1)
+      expect(ratio).toBeLessThan(1.3)
+    })
+  })
 })
