@@ -695,7 +695,7 @@ contract: `src/backend/db/tags.py` (`ORG_TAG_PREFIXES`) and
 gate, `computeZones` hulls + `ZONE_CHROME` budget, `computeEdges` with
 arrowheads, `arrangeByDept`, `tidyByDept`, `newcomerOrigin`, `deptSlot` hash
 palette, `isOrgTag`) → `composables/useOrgOverlay.js` (all org state +
-gestures: connect-port drag with live pill, drop-to-assign re-validated at
+gestures: connect-port drags (top "Reports to…" and bottom "Add a report…", one shared write; keyboard arm/pick) with live pill, drop-to-assign re-validated at
 drop, zone-header block move with rAF throttling + drop-time re-validation,
 canvas toast with Undo, New-department assign mode) → `FleetGrid.vue`
 (template layers: zones under wires under tiles; canvas-space panels) +

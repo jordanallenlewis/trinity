@@ -66,12 +66,27 @@ async function centre(page, name) {
 async function dragBottomPort(page, from, to) {
   const tile = page.locator(`.gv-tile[data-agent="${from}"]`)
   await tile.hover()
-  const port = tile.locator('.gv-handle').first()
+  const port = tile.locator('.gv-handle:not(.gv-handle-top)')
   const pb = await port.boundingBox()
   const target = await centre(page, to)
   await page.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2)
   await page.mouse.down()
   await page.mouse.move(target.x, target.y, { steps: 12 })
+  await page.mouse.up()
+}
+
+/** Drag the top port of `from` onto the middle of `to`. */
+async function dragTopPort(page, from, to) {
+  const tile = page.locator(`.gv-tile[data-agent="${from}"]`)
+  await tile.hover()
+  const port = tile.locator('.gv-handle-top')
+  const pb = await port.boundingBox()
+  const target = await centre(page, to)
+  await page.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(target.x, target.y, { steps: 12 })
+  // The live pill names the relationship before the drop.
+  await expect(page.locator('.gv-connectpill')).toHaveText(`${from} will report to ${to}`)
   await page.mouse.up()
 }
 
@@ -143,5 +158,95 @@ test.describe('grid reporting line direction', () => {
     })
     await page.mouse.move(mid.x, mid.y)
     await expect(page.locator('.gv-edgechip')).toContainText(`${REP} → ${BOSS}`)
+  })
+
+  test('top port ("Reports to…"): the dragged tile gets the dropped tile as its manager', async ({
+    page,
+  }) => {
+    const { writes } = await gotoGridWithStandIns(page)
+    await dragTopPort(page, REP, BOSS)
+    await expect.poll(() => writes.length).toBe(1)
+    // The write lands on the SOURCE (the report), naming the drop target as manager.
+    expect(writes[0]).toEqual({ name: REP, tags: [`reports-to-${BOSS}`] })
+    await expect(page.locator('.gv-orgtoast .msg')).toContainText(`${REP} now reports to ${BOSS}`)
+    // Same wire as the bottom port draws: head on the manager.
+    await expect(page.locator('.gv-wire .gv-wire-line')).toHaveCount(1)
+    const g = await wireGeometry(page)
+    const boss = await centre(page, BOSS)
+    const rep = await centre(page, REP)
+    const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y)
+    expect(dist(g.head, boss)).toBeLessThan(dist(g.head, rep))
+  })
+
+  test('bottom port ("Add a report…") still sets the dropped tile\'s manager to the source', async ({
+    page,
+  }) => {
+    const { writes } = await gotoGridWithStandIns(page)
+    await dragBottomPort(page, BOSS, REP)
+    await expect.poll(() => writes.length).toBe(1)
+    expect(writes[0].name).toBe(REP)
+    expect(writes[0].tags).toEqual([`reports-to-${BOSS}`])
+  })
+
+  test('dropping a port on its own tile writes nothing', async ({ page }) => {
+    const { writes } = await gotoGridWithStandIns(page)
+    const tile = page.locator(`.gv-tile[data-agent="${REP}"]`)
+    await tile.hover()
+    const pb = await tile.locator('.gv-handle-top').boundingBox()
+    const own = await centre(page, REP)
+    await page.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(own.x, own.y, { steps: 6 })
+    await expect(page.locator('.gv-connectpill')).toHaveCount(0)
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    expect(writes).toHaveLength(0)
+  })
+
+  test('both ports are labelled buttons and work from the keyboard', async ({ page }) => {
+    const { writes } = await gotoGridWithStandIns(page)
+    const top = page.getByRole('button', { name: new RegExp(`^Reports to… \\(choose the manager of ${REP}\\)`) })
+    const bottom = page.getByRole('button', { name: new RegExp(`^Add a report… \\(choose an agent that reports to ${BOSS}\\)`) })
+    await expect(top).toHaveCount(1)
+    await expect(bottom).toHaveCount(1)
+
+    await top.focus()
+    await expect(top).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(top).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.gv-keyconnect')).toContainText(`Choose who ${REP} reports to`)
+    // Escape cancels without writing.
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.gv-keyconnect')).toHaveCount(0)
+    expect(writes).toHaveLength(0)
+
+    // Arm again with Space, move focus to the manager tile and press Enter.
+    await top.focus()
+    await page.keyboard.press('Space')
+    await page.locator(`.gv-tile[data-agent="${BOSS}"]`).focus()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => writes.length).toBe(1)
+    expect(writes[0]).toEqual({ name: REP, tags: [`reports-to-${BOSS}`] })
+    await expect(page.locator('.gv-keyconnect')).toHaveCount(0)
+  })
+
+  test('ports stay reachable on a 390px viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 })
+    await gotoGridWithStandIns(page)
+    const tile = page.locator(`.gv-tile[data-agent="${REP}"]`)
+    await tile.scrollIntoViewIfNeeded()
+    for (const cls of ['.gv-handle-top', '.gv-handle-bottom']) {
+      await tile.locator(cls).focus()
+      await expect(tile.locator(cls)).toHaveCSS('opacity', '1')
+      const b = await tile.locator(cls).boundingBox()
+      expect(b.width).toBeGreaterThan(0)
+    }
+  })
+
+  test('reduced motion: the ports do not animate', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await gotoGridWithStandIns(page)
+    const port = page.locator(`.gv-tile[data-agent="${REP}"] .gv-handle-top`)
+    await expect(port).toHaveCSS('transition-duration', '0s')
   })
 })

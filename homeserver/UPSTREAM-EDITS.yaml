@@ -91,8 +91,8 @@ edits:
     marker: "const PINCH_GAIN = 6"
     marker: "function onWireClick(edge) {"
     marker: "Reporting line (report → manager)"
-    removes: 22
-    adds: 119
+    removes: 33
+    adds: 203
     reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below. The same file also carries the fork's grid org-line changes (arrows point report to manager, a top and a bottom connect port); those stay when the pan fix is dropped. Also the fork's drag reliability fixes (a cancelled tile drag, window blur, wheel and pinch zoom, pan after a mid-pan zoom, pan from a reporting line); they go with grid-drag-reliability.spec.js.
 
   - path: src/frontend/src/composables/useOrgOverlay.js
@@ -144,22 +144,43 @@ edits:
     kind: fork
     marker: "Grid reporting lines point report -> manager"
     removes: 0
-    adds: 147
+    adds: 252
     reason: End-to-end test for the arrow direction, the legend and both connect ports. It lists with the other fork-added grid spec.
 
   - path: docs/memory/requirements/core-agent.md
     kind: fork
     marker: "report→manager arrows (the head sits on the manager"
-    removes: 1
-    adds: 1
+    removes: 2
+    adds: 2
     reason: Grid org overlay requirement now describes the report to manager arrows and both ports.
 
   - path: docs/memory/feature-flows/dashboard-grid-view.md
     kind: fork
     marker: "arrow is drawn report"
-    removes: 1
-    adds: 2
+    removes: 2
+    adds: 3
     reason: Grid feature flow describes the arrow direction and both ports.
+
+  - path: src/frontend/src/components/InfoTile.vue
+    kind: fork
+    marker: "connect ports for reporting lines"
+    removes: 2
+    adds: 2
+    reason: Comment on the info tile now names where the connect ports live.
+
+  - path: src/frontend/tests/unit/orgOverlayConnect.spec.js
+    kind: fork
+    marker: "keyboard connect (same write as the pointer drag)"
+    removes: 0
+    adds: 89
+    reason: Unit tests for the keyboard connect path and the shared connect write.
+
+  - path: docs/user-docs/operations/dashboard.md
+    kind: fork
+    marker: "Reports to…"
+    removes: 1
+    adds: 1
+    reason: User guide describes both connect ports.
 
   - path: src/frontend/index.html
     kind: fork

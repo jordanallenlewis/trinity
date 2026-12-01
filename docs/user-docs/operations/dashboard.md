@@ -106,7 +106,7 @@ The Grid can render an organizational layer on top of the same lattice, so a fle
 - **Departments** are drawn as labelled zones around their member tiles. Each department gets its own color, and members carry a matching ribbon on their tile.
 - **Reporting lines** are drawn as arrows between tiles. The arrow points from the reporting agent to the one it reports to.
 - **Assign by drag** — drop a tile into a zone to move it into that department, or use **New dept** to create one and click agents to assign them.
-- **Draw a line** — drag from a tile's connect port onto another tile to create a reporting line. A live pill previews the relationship before you drop.
+- **Draw a line** — every tile has two connect ports. Drag from the **top** port (**Reports to…**) up onto the agent's manager, or from the **bottom** port (**Add a report…**) down onto an agent that should report to it. Both write the same line and both draw the arrow with its head on the manager. A live pill previews the relationship before you drop. From the keyboard, Tab to a port, press Enter or Space, Tab to the other tile and press Enter; Escape cancels. Info tiles are never line endpoints.
 - **Move a department** — drag its zone header to relocate the whole group.
 - **Group by dept** arranges the fleet into department blocks once; tiles stay fully hand-editable afterwards.
 - Every org change surfaces a canvas toast with **Undo**.

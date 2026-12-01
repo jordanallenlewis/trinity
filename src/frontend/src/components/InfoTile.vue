@@ -63,8 +63,8 @@
  *   - no Run / Autonomy toggles. Info tiles summarize; they do not operate.
  *     Giving a fleet-scope tile an operating control would make the blast
  *     radius of a misclick the whole fleet.
- *   - no org-overlay affordances. `AgentTile` gained a bottom-center connect
- *     port for reporting lines (#305); an info tile is not an org node, so it
+ *   - no org-overlay affordances. `FleetGrid` gives agent tiles top and bottom
+ *     connect ports for reporting lines (#305); an info tile is not an org node, so it
  *     has no port, cannot be a reporting-line endpoint, and is not a `dept-*`
  *     drop target. Enforced by omission here and by key namespace upstream.
  *

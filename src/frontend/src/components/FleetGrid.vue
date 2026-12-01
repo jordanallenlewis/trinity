@@ -148,15 +148,35 @@
             :dept="deptByAgent[agent.name] || null"
           />
           <div v-else class="gv-tile-far">{{ agent.name }}</div>
-          <!-- PROTOTYPE org overlay: bottom connector — drag DOWN onto
-               another agent to make it report to this one (the wire is
-               drawn report → manager, arrowhead at this tile) -->
-          <span
-            v-if="showLines && visibleNames.has(agent.name)"
-            class="gv-handle nodrag"
-            title="Drag down onto an agent — it will report to this one"
-            @pointerdown.stop.prevent="startConnect(agent.name, $event)"
-          ></span>
+          <!-- Org overlay connectors. Both draw the wire report → manager, head
+               on the manager. TOP = "Reports to...": drag up from this report
+               onto its manager. BOTTOM = "Add a report...": drag down from this
+               manager onto a report. Buttons, so Tab / Enter / Space arm the
+               same write for keyboard and screen-reader users (a real click
+               has detail 0 only from the keyboard; a pointer press is handled
+               by pointerdown and never arms). -->
+          <template v-if="showLines && visibleNames.has(agent.name)">
+            <button
+              type="button"
+              class="gv-handle gv-handle-top nodrag"
+              :class="{ armed: keyConnect && keyConnect.source === agent.name && keyConnect.mode === 'reports-to' }"
+              :aria-label="'Reports to… (choose the manager of ' + agent.name + ')'"
+              :aria-pressed="!!(keyConnect && keyConnect.source === agent.name && keyConnect.mode === 'reports-to')"
+              title="Reports to… — drag up onto this agent’s manager"
+              @pointerdown.stop.prevent="startConnect(agent.name, $event, 'reports-to')"
+              @click="onPortClick(agent.name, 'reports-to', $event)"
+            ></button>
+            <button
+              type="button"
+              class="gv-handle gv-handle-bottom nodrag"
+              :class="{ armed: keyConnect && keyConnect.source === agent.name && keyConnect.mode === 'add-report' }"
+              :aria-label="'Add a report… (choose an agent that reports to ' + agent.name + ')'"
+              :aria-pressed="!!(keyConnect && keyConnect.source === agent.name && keyConnect.mode === 'add-report')"
+              title="Add a report… — drag down onto an agent that will report to this one"
+              @pointerdown.stop.prevent="startConnect(agent.name, $event, 'add-report')"
+              @click="onPortClick(agent.name, 'add-report', $event)"
+            ></button>
+          </template>
         </div>
 
         <!-- Info tiles (ent#325). Same `.gv-tile` chassis and the same
@@ -301,6 +321,12 @@
       <span class="msg">{{ orgToast.message }}</span>
       <button v-if="orgToast.undo" type="button" class="undo" @click="undoToast">Undo</button>
       <button type="button" class="x" aria-label="Dismiss" @click="dismissToast">✕</button>
+    </div>
+
+    <!-- Keyboard connect: armed from a port with Enter / Space -->
+    <div v-if="keyConnect" class="gv-orgtoast gv-keyconnect" role="status">
+      <span class="msg">{{ keyConnectHint }}</span>
+      <button type="button" class="x" aria-label="Cancel connecting" @click="cancelKeyConnect">✕</button>
     </div>
 
     <!-- Persistence notice (ent#413): the server could not load or save the
@@ -603,6 +629,11 @@ const {
   onEdgeLeave,
   edgeClass,
   startConnect,
+  armConnect,
+  cancelKeyConnect,
+  pickConnect,
+  keyConnect,
+  keyConnectHint,
   removeEdge,
   trackDropZone,
   commitDrop,
@@ -834,9 +865,19 @@ function onTileTransitionEnd(name, e) {
 
 // Keyboard reorder: arrows move a focused tile into free cells; moving
 // through a neighbor swaps.
+function onPortClick(name, mode, e) {
+  // detail 0 = keyboard-activated; a pointer press already ran startConnect.
+  if (e.detail === 0) armConnect(name, mode)
+}
+
 function onTileKeydown(e) {
   const el = e.target.closest('.gv-tile')
   if (!el || e.target.closest('.nodrag')) return
+  if (keyConnect.value && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault()
+    pickConnect(el.dataset.agent)
+    return
+  }
   const name = el.dataset.agent
   const p = layout.value[name]
   if (!p) return
@@ -1599,15 +1640,15 @@ onBeforeUnmount(() => {
   opacity: 0.95;
 }
 
-/* Bottom connector — reporting lines are drawn vertically (org-chart:
-   manager above, report below), so the port sits at bottom-center. */
+/* Connect ports: top = "Reports to...", bottom = "Add a report...". Both sit
+   on the tile's vertical centre line; the wire is drawn report → manager. */
 .gv-handle {
   position: absolute;
-  bottom: -7px;
   left: 50%;
   margin-left: -7px;
   width: 14px;
   height: 14px;
+  padding: 0;
   border-radius: 50%;
   background: var(--gv-blue);
   border: 2px solid var(--gv-panel);
@@ -1618,9 +1659,38 @@ onBeforeUnmount(() => {
   z-index: 5;
   touch-action: none;
 }
+.gv-handle-bottom {
+  bottom: -7px;
+}
+.gv-handle-top {
+  top: -7px;
+}
+/* A larger invisible hit area than the 14px dot (fingers, imprecise pointers). */
+.gv-handle::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+}
 .gv-tile:hover .gv-handle,
-.gv-handle:hover {
+.gv-tile:focus-within .gv-handle,
+.gv-handle:hover,
+.gv-handle:focus-visible,
+.gv-handle.armed {
   opacity: 1;
+}
+.gv-handle:focus-visible {
+  outline: 2px solid var(--gv-blue);
+  outline-offset: 3px;
+}
+.gv-handle.armed {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--gv-blue) 45%, transparent);
+}
+/* No hover on touch screens: keep the ports visible there. */
+@media (hover: none) {
+  .gv-handle {
+    opacity: 0.85;
+  }
 }
 
 .gv-tile.linktarget {
@@ -1953,6 +2023,9 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .gv-handle {
+    transition: none;
+  }
   .gv-tile,
   .gv-tile.snapping {
     transition: box-shadow 0.2s ease, border-color 0.2s ease;
