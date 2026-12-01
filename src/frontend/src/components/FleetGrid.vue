@@ -50,7 +50,13 @@
         :viewBox="`0 0 ${wireLayer.w} ${wireLayer.h}`"
       >
         <g :transform="`translate(${-wireLayer.x},${-wireLayer.y})`">
-          <g v-for="e in wireLayer.edges" :key="e.id" class="gv-wire" :class="edgeClass(e)">
+          <g
+            v-for="e in wireLayer.edges"
+            :key="e.id"
+            class="gv-wire"
+            :class="edgeClass(e)"
+            :data-edge="e.id"
+          >
             <path
               class="gv-wire-hit"
               :d="e.hit"

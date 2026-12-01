@@ -13,6 +13,9 @@ import { gotoGridWithStandIns as gotoStandIns } from './helpers/org-stand-ins.js
 const BOSS = 'e2e-direction-boss'
 const REP = 'e2e-direction-rep'
 
+// Only this spec's own line: a live fleet may carry other reporting lines.
+const OWN_WIRE = `.gv-wire[data-edge="${REP}→${BOSS}"]`
+
 function gotoGridWithStandIns(page) {
   return gotoStandIns(page, { names: [BOSS, REP] })
 }
@@ -53,9 +56,9 @@ async function dragTopPort(page, from, to) {
 
 /** World-space centre of the arrowhead polygon and of the wire's two ends. */
 async function wireGeometry(page) {
-  return page.evaluate(() => {
-    const ah = document.querySelector('.gv-wire:not(.adding) .gv-wire-ah')
-    const line = document.querySelector('.gv-wire:not(.adding) .gv-wire-line')
+  return page.evaluate((sel) => {
+    const ah = document.querySelector(`${sel} .gv-wire-ah`)
+    const line = document.querySelector(`${sel} .gv-wire-line`)
     const r = (el) => el.getBoundingClientRect()
     const a = r(ah)
     const l = line.getTotalLength()
@@ -70,7 +73,7 @@ async function wireGeometry(page) {
       end: toClient(line.getPointAtLength(l)),
       hasSvg: !!svg,
     }
-  })
+  }, OWN_WIRE)
 }
 
 test.describe('grid reporting line direction', () => {
@@ -95,7 +98,7 @@ test.describe('grid reporting line direction', () => {
     await expect.poll(() => writes.length).toBe(1)
     expect(writes[0]).toEqual({ name: REP, tags: [`reports-to-${BOSS}`] })
 
-    await expect(page.locator('.gv-wire .gv-wire-line')).toHaveCount(1)
+    await expect(page.locator(`${OWN_WIRE} .gv-wire-line`)).toHaveCount(1)
     const g = await wireGeometry(page)
     const boss = await centre(page, BOSS)
     const rep = await centre(page, REP)
@@ -110,7 +113,7 @@ test.describe('grid reporting line direction', () => {
   test('hovering a wire names the line report to manager', async ({ page }) => {
     await gotoGridWithStandIns(page)
     await dragBottomPort(page, BOSS, REP)
-    const hit = page.locator('.gv-wire .gv-wire-hit').first()
+    const hit = page.locator(`${OWN_WIRE} .gv-wire-hit`)
     await expect(hit).toBeAttached()
     const mid = await hit.evaluate((el) => {
       const p = el.getPointAtLength(el.getTotalLength() / 2)
@@ -131,7 +134,7 @@ test.describe('grid reporting line direction', () => {
     expect(writes[0]).toEqual({ name: REP, tags: [`reports-to-${BOSS}`] })
     await expect(page.locator('.gv-orgtoast .msg')).toContainText(`${REP} now reports to ${BOSS}`)
     // Same wire as the bottom port draws: head on the manager.
-    await expect(page.locator('.gv-wire .gv-wire-line')).toHaveCount(1)
+    await expect(page.locator(`${OWN_WIRE} .gv-wire-line`)).toHaveCount(1)
     const g = await wireGeometry(page)
     const boss = await centre(page, BOSS)
     const rep = await centre(page, REP)

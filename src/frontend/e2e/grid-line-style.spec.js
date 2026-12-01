@@ -13,6 +13,9 @@ import { gotoGridWithStandIns } from './helpers/org-stand-ins.js'
 const BOSS = 'e2e-style-boss'
 const REP = 'e2e-style-rep'
 
+// Only this spec's own line: a live fleet may carry other reporting lines.
+const OWN_WIRE = `.gv-wire[data-edge="${REP}→${BOSS}"]`
+
 async function openGrid(page) {
   return gotoGridWithStandIns(page, { names: [BOSS, REP], tags: { [REP]: [`reports-to-${BOSS}`] } })
 }
@@ -21,8 +24,8 @@ const radio = (page, style) => page.locator(`.gv-linestyle [role="radio"][data-s
 
 /** The first wire's path data, its end point, and the arrowhead's tip and direction (SVG user space). */
 async function wire(page) {
-  return page.evaluate(() => {
-    const g = document.querySelector('.gv-wire')
+  return page.evaluate((sel) => {
+    const g = document.querySelector(sel)
     const line = g.querySelector('.gv-wire-line')
     const ah = g.querySelector('.gv-wire-ah')
     const end = line.getPointAtLength(line.getTotalLength())
@@ -37,7 +40,7 @@ async function wire(page) {
       headDir: Math.atan2(n[1] - base.y, n[0] - base.x),
       pathDir: Math.atan2(end.y - before.y, end.x - before.x),
     }
-  })
+  }, OWN_WIRE)
 }
 
 /**
@@ -46,8 +49,8 @@ async function wire(page) {
  * point is the one nearest the path's middle that hits the wire.
  */
 async function pointOnWire(page) {
-  const pt = await page.evaluate(() => {
-    const el = document.querySelector('.gv-wire .gv-wire-hit')
+  const pt = await page.evaluate((sel) => {
+    const el = document.querySelector(`${sel} .gv-wire-hit`)
     const len = el.getTotalLength()
     const m = el.getScreenCTM()
     const order = []
@@ -60,7 +63,7 @@ async function pointOnWire(page) {
       if (document.elementFromPoint(x, y) === el) return { x, y }
     }
     return null
-  })
+  }, OWN_WIRE)
   expect(pt, 'some part of the click area is reachable').not.toBeNull()
   return pt
 }
@@ -95,7 +98,7 @@ test.describe('grid line style', () => {
 
   test('each style draws its own path shape with the head on the manager end', async ({ page }) => {
     await openGrid(page)
-    await expect(page.locator('.gv-wire .gv-wire-line')).toHaveCount(1)
+    await expect(page.locator(`${OWN_WIRE} .gv-wire-line`)).toHaveCount(1)
 
     await pick(page, 'straight')
     let w = await wire(page)
@@ -131,7 +134,7 @@ test.describe('grid line style', () => {
     await page.mouse.click(pt.x, pt.y)
     await expect.poll(() => writes.length).toBe(1)
     expect(writes[0]).toEqual({ name: REP, tags: [] })
-    await expect(page.locator('.gv-wire')).toHaveCount(0)
+    await expect(page.locator(OWN_WIRE)).toHaveCount(0)
   })
 
   test('the connect draft uses the selected style', async ({ page }) => {
