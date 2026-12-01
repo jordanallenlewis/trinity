@@ -185,6 +185,20 @@ describe('the tokens', () => {
     }
   })
 
+  it('map every gray step of the evaluated Tailwind config to the brand tokens', async () => {
+    const config = (await import('../../tailwind.config.js')).default
+    const gray = config.theme.extend.colors.gray
+    const { light, dark } = json
+    // Steps that are a token as it stands, and the four blends written out (blend of two tokens, then rounded per channel).
+    const expected = {
+      50: light.bg, 100: dark.text, 200: light.border, 300: '#b1c7c7', 400: dark.muted, 500: '#5c7478',
+      600: light.muted, 700: dark.border, 750: '#182d30', 800: dark.surface, 900: dark.bg, 950: '#050a0c',
+    }
+    expect(Object.keys(gray).map(Number).sort((a, b) => a - b)).toEqual(Object.keys(expected).map(Number))
+    for (const [step, hex] of Object.entries(expected)) expect(gray[step].toLowerCase(), `gray-${step}`).toBe(hex.toLowerCase())
+    expect(config.theme.extend.fontFamily).toEqual({ sans: ['var(--dtm-font-sans)'], mono: ['var(--dtm-font-mono)'] })
+  })
+
   it('are loaded by the stylesheet and used by the Tailwind config', () => {
     const style = raw('../../src/style.css')
     expect(style).toMatch(/@import '\.\/brand\/tokens\.css'/)
