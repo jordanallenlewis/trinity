@@ -132,11 +132,48 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     return e.manager === hoverAgent.value || e.report === hoverAgent.value ? 'hot' : 'dim'
   }
 
+  // --- gesture lifecycle: every window-level drag ends on pointerup OR rolls
+  // back on pointercancel, the window losing focus, or Escape. ---
+  function _bindGesture({ move, up, cancel }) {
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') cancel()
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('blur', cancel)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('blur', cancel)
+      window.removeEventListener('keydown', onKey)
+    }
+  }
+
   // --- connect drag (bottom port: manager → drop target becomes the report) ---
   const connecting = ref(null) // { source, sx, sy, x, y }
   const connectTarget = ref(null)
   let _connectRaf = 0
   let _connectEv = null
+  let _connectUnbind = null
+
+  function _endConnectGesture() {
+    if (_connectUnbind) _connectUnbind()
+    _connectUnbind = null
+    if (_connectRaf) {
+      cancelAnimationFrame(_connectRaf)
+      _connectRaf = 0
+    }
+  }
+
+  /** Abandon the in-flight connect: no tag write, no draft line left behind. */
+  function cancelConnect() {
+    _endConnectGesture()
+    connecting.value = null
+    connectTarget.value = null
+  }
 
   function startConnect(name, e) {
     const p = layout.value[name]
@@ -145,8 +182,8 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     const [wx, wy] = _worldPoint(e)
     connecting.value = { source: name, sx: x + CELL_W / 2, sy: y + CELL_H, x: wx, y: wy }
     hoverAgent.value = null
-    window.addEventListener('pointermove', onConnectMove)
-    window.addEventListener('pointerup', onConnectUp, { once: true })
+    _endConnectGesture()
+    _connectUnbind = _bindGesture({ move: onConnectMove, up: onConnectUp, cancel: cancelConnect })
   }
 
   function onConnectMove(e) {
@@ -167,11 +204,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
   }
 
   async function onConnectUp() {
-    window.removeEventListener('pointermove', onConnectMove)
-    if (_connectRaf) {
-      cancelAnimationFrame(_connectRaf)
-      _connectRaf = 0
-    }
+    _endConnectGesture()
     const c = connecting.value
     const target = connectTarget.value
     connecting.value = null
@@ -447,11 +480,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
 
   /** Roster changed mid-gesture: drop every in-flight org drag. */
   function cancelOrgDrags() {
-    if (connecting.value) {
-      window.removeEventListener('pointermove', onConnectMove)
-      connecting.value = null
-      connectTarget.value = null
-    }
+    if (connecting.value || _connectUnbind) cancelConnect()
     if (zoneDrag.value) {
       window.removeEventListener('pointermove', onZoneDragMove)
       zoneDrag.value = null
@@ -461,7 +490,6 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
 
   function destroy() {
     cancelOrgDrags()
-    window.removeEventListener('pointerup', onConnectUp)
     window.removeEventListener('pointerup', onZoneDragUp)
     clearTimeout(_toastTimer)
     if (_connectRaf) cancelAnimationFrame(_connectRaf)
