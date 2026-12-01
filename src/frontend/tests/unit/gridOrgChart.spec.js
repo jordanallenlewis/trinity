@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { arrangeOrgChart, orgLoopCount } from '@/utils/gridOrg'
+import { arrangeOrgChart, orgLoopCount, ORG_CHART_COLS } from '@/utils/gridOrg'
+import { COORD_LIMIT, normalizeLayout } from '@/utils/gridLayout'
 import { agent, prng, randomFleet } from './helpers/orgFleets'
 
 const arrange = (agents, layout = null) => arrangeOrgChart(agents, null, layout)
@@ -176,6 +177,60 @@ describe('arrangeOrgChart properties (200 seeded fleets)', () => {
           if (m) expect(l[a.name].r, `seed ${seed}: ${a.name}`).toBeGreaterThan(l[m].r)
         }
       }
+    }
+  })
+})
+
+describe('arrangeOrgChart stays inside the lattice the loader accepts', () => {
+  const inside = (l) => Object.values(l).every((p) => p.c >= 0 && p.r >= 0 && p.c <= COORD_LIMIT && p.r <= COORD_LIMIT)
+
+  /** `teams` managers with `size` leaf reports each. */
+  function teams(count, size) {
+    const out = []
+    for (let t = 0; t < count; t++) {
+      out.push(agent(`m${String(t).padStart(2, '0')}`))
+      for (let i = 0; i < size; i++) out.push(agent(`m${String(t).padStart(2, '0')}-r${i}`, `m${String(t).padStart(2, '0')}`))
+    }
+    return out
+  }
+
+  it('the bound is the lattice limit the loader enforces', () => {
+    expect(ORG_CHART_COLS).toBe(COORD_LIMIT + 1)
+  })
+
+  it('eleven teams of eight (99 agents) wrap whole trees onto a new band and survive a reload', () => {
+    const fleet = teams(11, 8)
+    const l = arrange(fleet)
+    expect(inside(l)).toBe(true)
+    const reload = normalizeLayout(l, fleet.map((a) => a.name))
+    expect(reload.changed).toBe(false)
+    expect(reload.layout).toEqual(l)
+  })
+
+  it('a manager with 80 sub-managers flows them onto more rows', () => {
+    const fleet = [agent('boss')]
+    for (let i = 0; i < 80; i++) {
+      const n = `s${String(i).padStart(2, '0')}`
+      fleet.push(agent(n, 'boss'), agent(`${n}-x`, n))
+    }
+    const l = arrange(fleet)
+    expect(inside(l)).toBe(true)
+    expect(Object.keys(l)).toHaveLength(fleet.length)
+    expect(new Set(Object.values(l).map((p) => `${p.c},${p.r}`)).size).toBe(fleet.length)
+  })
+
+  it('every placed cell is inside the bound for fleets up to 200 agents, and a reload keeps them', () => {
+    const sizes = [[25, 7], [20, 9], [4, 49], [1, 199]]
+    for (const [count, size] of sizes) {
+      const fleet = teams(count, size)
+      const l = arrange(fleet)
+      expect(inside(l), `${count}x${size}`).toBe(true)
+      expect(normalizeLayout(l, fleet.map((a) => a.name)).changed, `${count}x${size}`).toBe(false)
+    }
+    for (let seed = 1; seed <= 200; seed++) {
+      const { agents, widgets } = randomFleet(seed)
+      const l = arrange(agents, widgets)
+      expect(inside(l), `seed ${seed}`).toBe(true)
     }
   })
 })

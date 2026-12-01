@@ -20,7 +20,7 @@
  *  keep in sync with ORG_TAG_PREFIXES in src/backend/db/tags.py.)
  */
 
-import { CELL_W, CELL_H, GAP_X, GAP_Y, cellXY, nearestFreeCell } from './gridLayout'
+import { CELL_W, CELL_H, GAP_X, GAP_Y, COORD_LIMIT, cellXY, nearestFreeCell } from './gridLayout'
 import { isWidgetKey } from './gridWidgets'
 
 /**
@@ -600,6 +600,12 @@ export { GAP_X, GAP_Y }
 
 /** Direct reports with no reports of their own wrap past this many. */
 export const ORG_FANOUT_ROW = 6
+/**
+ * The chart is at most this many columns wide, so every cell stays inside the
+ * lattice the loader accepts (columns 0..COORD_LIMIT; a saved cell beyond it
+ * is treated as invalid on reload and moved to the origin).
+ */
+export const ORG_CHART_COLS = COORD_LIMIT + 1
 /** Loners (no manager, no reports) fill rows of at most this many. */
 export const ORG_LONER_ROW = 8
 
@@ -716,14 +722,18 @@ function orgTree(agents) {
   return { names, parent, children, mgrs }
 }
 
-/** Relative block for the subtree under `name` (the manager sits at row 0). */
-function treeBlock(name, children) {
+/**
+ * Relative block for the subtree under `name` (the manager sits at row 0).
+ * `maxW` is the widest a block may be (in columns): a manager's reports that
+ * would not fit side by side flow onto further rows under it.
+ */
+function treeBlock(name, children, maxW) {
   const kids = children.get(name)
   if (!kids.length) return { w: 1, h: 1, cells: [[name, 0, 0]], rootC: 0, size: 1 }
   const leaves = kids.filter((k) => !children.get(k).length)
   const parts = []
   if (leaves.length > ORG_FANOUT_ROW) {
-    for (const k of kids) if (children.get(k).length) parts.push(treeBlock(k, children))
+    for (const k of kids) if (children.get(k).length) parts.push(treeBlock(k, children, maxW))
     const cells = leaves.map((n, i) => [n, i % ORG_FANOUT_ROW, Math.floor(i / ORG_FANOUT_ROW)])
     parts.push({
       w: ORG_FANOUT_ROW,
@@ -735,30 +745,40 @@ function treeBlock(name, children) {
       wrapped: true,
     })
   } else {
-    for (const k of kids) parts.push(treeBlock(k, children))
+    for (const k of kids) parts.push(treeBlock(k, children, maxW))
   }
   let off = 0
   let lo = Infinity
   let hi = -Infinity
-  let h = 0
+  let bandTop = 0
+  let bandH = 0
+  let w = 0
   let size = 1
   const cells = []
   for (const p of parts) {
+    // Reports that do not fit beside the previous ones start a new row band.
+    if (off > 0 && off + p.w > maxW) {
+      bandTop += bandH
+      bandH = 0
+      off = 0
+    }
     // A subtree's own root column; a wrapped leaf block spans all its columns.
     const pLo = p.wrapped ? p.lo : p.rootC
     const pHi = p.wrapped ? p.hi : p.rootC
     lo = Math.min(lo, off + pLo)
     hi = Math.max(hi, off + pHi)
-    for (const [n, c, r] of p.cells) cells.push([n, c + off, r + 1])
+    for (const [n, c, r] of p.cells) cells.push([n, c + off, r + 1 + bandTop])
     off += p.w
-    h = Math.max(h, p.h + 1)
+    w = Math.max(w, off)
+    bandH = Math.max(bandH, p.h + 1)
     size += p.size
   }
+  const h = bandTop + bandH
   const rootC = Math.floor((lo + hi) / 2)
   cells.push([name, rootC, 0])
   // The leaf-block slot (when wrapped) has its own `rootC` unused; subtrees
   // carry theirs. Width is the sum of the parts.
-  return { w: Math.max(off, 1), h, cells, rootC, size }
+  return { w: Math.max(w, 1), h, cells, rootC, size }
 }
 
 /**
@@ -786,16 +806,24 @@ export function arrangeOrgChart(agents, meta, layout = null) {
     if (tagged.has(n) || hasReports.has(n)) roots.push(n)
     else loners.push(n)
   }
-  const blocks = roots.map((n) => ({ n, b: treeBlock(n, children) }))
+  const blocks = roots.map((n) => ({ n, b: treeBlock(n, children, ORG_CHART_COLS) }))
   blocks.sort((x, y) => y.b.size - x.b.size || byName(x.n, y.n))
   const chart = []
   let off = 0
   let rows = 0
-  blocks.forEach(({ b }, i) => {
-    if (i > 0) off += 1
-    for (const [n, c, r] of b.cells) chart.push([n, c + off, r])
+  let bandTop = 0
+  blocks.forEach(({ b }) => {
+    // Whole trees, never split: one that does not fit beside the previous
+    // trees starts a new band of rows below (one empty row between bands).
+    if (off > 0 && off + 1 + b.w > ORG_CHART_COLS) {
+      bandTop = rows + 1
+      off = 0
+    } else if (off > 0) {
+      off += 1
+    }
+    for (const [n, c, r] of b.cells) chart.push([n, c + off, r + bandTop])
     off += b.w
-    rows = Math.max(rows, b.h)
+    rows = Math.max(rows, bandTop + b.h)
   })
   const lonerRow = blocks.length ? rows + 1 : 0
   loners.sort(byName).forEach((n, i) => {
@@ -812,7 +840,12 @@ export function arrangeOrgChart(agents, meta, layout = null) {
     const maxR = Math.max(0, ...ws.map((p) => p.r))
     search: for (let r = 0; r <= maxR + 1; r++) {
       for (let c = 0; c <= maxC + 1; c++) {
-        if (chart.every(([, cc, rr]) => !taken.has(`${cc + c},${rr + r}`))) {
+        if (
+          chart.every(
+            ([, cc, rr]) =>
+              !taken.has(`${cc + c},${rr + r}`) && cc + c <= COORD_LIMIT && rr + r <= COORD_LIMIT
+          )
+        ) {
           oc = c
           or_ = r
           break search
