@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { arrangeOrgChart, computeEdges, routeOrgEdges, TILE_KEEP_OUT } from '@/utils/gridOrg'
+import { arrangeOrgChart, computeEdges, routeOrgEdges, nearestEdgeAt, edgeDistance, TILE_KEEP_OUT } from '@/utils/gridOrg'
 import { CELL_W, CELL_H, GAP_X, GAP_Y, cellXY } from '@/utils/gridLayout'
 import { agent, randomFleet } from './helpers/orgFleets'
 
@@ -137,4 +137,77 @@ describe('routeOrgEdges properties (200 seeded fleets)', () => {
       for (const e of edges) assertClear(e, l, `seed ${seed}`)
     }
   })
+})
+
+describe('nearestEdgeAt', () => {
+  const line = (id, pts) => ({ id, points: pts.map(([x, y]) => ({ x, y })) })
+
+  it('returns null with no edges or when nothing is within reach', () => {
+    expect(nearestEdgeAt([], { x: 0, y: 0 }, 7)).toBeNull()
+    expect(nearestEdgeAt([line('a', [[0, 0], [100, 0]])], { x: 50, y: 20 }, 7)).toBeNull()
+  })
+
+  it('returns the only line under the point', () => {
+    const a = line('a', [[0, 0], [100, 0], [100, 50]])
+    expect(nearestEdgeAt([a], { x: 50, y: 5 }, 7)).toBe(a)
+  })
+
+  it('picks the line whose path is nearest, whichever is drawn on top', () => {
+    const a = line('a', [[0, 0], [100, 0]])
+    const b = line('b', [[0, 10], [100, 10]])
+    expect(nearestEdgeAt([a, b], { x: 50, y: 3 }, 7)).toBe(a)
+    expect(nearestEdgeAt([b, a], { x: 50, y: 3 }, 7)).toBe(a)
+    expect(nearestEdgeAt([a, b], { x: 50, y: 8 }, 7)).toBe(b)
+  })
+
+  it('breaks an exact tie for the line drawn later (the one the browser reports)', () => {
+    const a = line('a', [[0, 0], [100, 0]])
+    const b = line('b', [[0, 10], [100, 10]])
+    expect(nearestEdgeAt([a, b], { x: 50, y: 5 }, 7)).toBe(b)
+  })
+
+  it('ignores the arrowhead segment the press area leaves out', () => {
+    const a = line('a', [[0, 0], [100, 0], [100, 80]])
+    expect(nearestEdgeAt([a], { x: 100, y: 60 }, 7)).toBeNull()
+  })
+
+  it('leaves lines without routed points to the browser', () => {
+    expect(nearestEdgeAt([{ id: 'c', d: 'M 0 0' }], { x: 0, y: 0 }, 7)).toBeNull()
+  })
+})
+
+describe('a press on a drawn line resolves to that line (packed lanes)', () => {
+  // Press stroke is 14 wide: half of it is the reach.
+  const REACH = 7
+  const own = (e) => (e.points.length > 2 ? e.points.slice(0, -1) : e.points)
+  for (const n of [13, 19, 25]) {
+    it(`${n} leaf reports: no press lands on a neighbour`, () => {
+      const kids = Array.from({ length: n }, (_, i) => agent(`k${String(i).padStart(2, '0')}`, 'boss'))
+      const fleet = [agent('boss'), ...kids]
+      const l = arrangeOrgChart(fleet, null)
+      const edges = routeOrgEdges(l, fleet)
+      let wrong = 0
+      let tried = 0
+      for (const e of edges) {
+        const pts = own(e)
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const a = pts[i]
+          const b = pts[i + 1]
+          const len = Math.hypot(b.x - a.x, b.y - a.y)
+          for (let s = 0; s <= len; s += 3) {
+            const p = { x: a.x + ((b.x - a.x) * s) / len, y: a.y + ((b.y - a.y) * s) / len }
+            tried++
+            if (nearestEdgeAt(edges, p, REACH)?.id !== e.id) {
+              // A point shared by two lines (a common trunk) is theirs to share.
+              const other = nearestEdgeAt(edges, p, REACH)
+              const shared = other && edgeDistance(other, p) < 1e-6 && edgeDistance(e, p) < 1e-6
+              if (!shared) wrong++
+            }
+          }
+        }
+      }
+      expect(tried).toBeGreaterThan(0)
+      expect(wrong).toBe(0)
+    })
+  }
 })

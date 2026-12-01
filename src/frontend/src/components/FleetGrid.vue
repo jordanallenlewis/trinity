@@ -60,7 +60,7 @@
             <path
               class="gv-wire-hit"
               :d="e.hit"
-              @click.stop="onWireClick(e)"
+              @click.stop="onWireClick(e, $event)"
               @pointerenter="onEdgeEnter(e)"
               @pointerleave="onEdgeLeave(e)"
             ></path>
@@ -430,7 +430,7 @@ import {
   widgetById,
   widgetIdFromKey,
 } from '@/utils/gridWidgets'
-import { zoneAt } from '@/utils/gridOrg'
+import { zoneAt, nearestEdgeAt } from '@/utils/gridOrg'
 import { useOrgOverlay } from '@/composables/useOrgOverlay'
 
 /**
@@ -1080,12 +1080,28 @@ let wirePress = null
 let wirePanned = false
 const WIRE_PAN_SLOP = 4
 
-function onWireClick(edge) {
+// Half of the .gv-wire-hit stroke width: how far from a line a press still
+// belongs to it.
+const WIRE_REACH = 7
+
+// Packed lanes sit closer together than the press stroke is wide, so the path
+// the browser reports can be a neighbour's: act on the line nearest the point.
+function wireUnderPointer(edge, ev) {
+  const m = ev?.currentTarget?.getScreenCTM?.()?.inverse?.()
+  if (!m || !wireLayer.value) return edge
+  const p = {
+    x: m.a * ev.clientX + m.c * ev.clientY + m.e,
+    y: m.b * ev.clientX + m.d * ev.clientY + m.f,
+  }
+  return nearestEdgeAt(wireLayer.value.edges, p, WIRE_REACH) || edge
+}
+
+function onWireClick(edge, ev) {
   if (wirePanned) {
     wirePanned = false
     return
   }
-  removeEdge(edge)
+  removeEdge(wireUnderPointer(edge, ev))
 }
 
 // Nothing on the canvas is meant to be dragged by the browser: tiles and

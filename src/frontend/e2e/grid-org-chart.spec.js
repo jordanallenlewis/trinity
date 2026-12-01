@@ -155,4 +155,104 @@ test.describe('grid Arrange: Org chart', () => {
     })
     expect(fits).toBe(true)
   })
+
+  for (const n of [13, 19, 25]) {
+    test(`a click on a line removes that line, not its neighbour (${n} reports)`, async ({ page }) => {
+      test.setTimeout(180000)
+      // A wide screen keeps the lanes far enough apart on screen to aim at one.
+      await page.setViewportSize({ width: 3840, height: 2160 })
+      const boss = 'e2e-pack-boss'
+      const kids = Array.from({ length: n }, (_, i) => `e2e-pack-${String(i).padStart(2, '0')}`)
+      const tags = Object.fromEntries(kids.map((k) => [k, [`reports-to-${boss}`]]))
+      const { writes } = await gotoGridWithStandIns(page, { names: [boss, ...kids], tags })
+      await orgButton(page).click()
+      await keepSwitch(page).click()
+      await expect(keepSwitch(page)).toHaveAttribute('aria-checked', 'true')
+      await expect(page.locator('.gv-wire')).toHaveCount(n)
+      await page.locator('.gv-orgtoast .undo').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
+      await page.waitForTimeout(800)
+
+      // A pointer position is a whole pixel. For one line: a pixel beside the
+      // middle of its own vertical run that is nearer to this line's drawn path
+      // than to any other line's, so it is the line you see under the pointer.
+      const pickOf = (id) =>
+        page.evaluate((want) => {
+          const lines = [...document.querySelectorAll('.gv-wire')].map((g) => {
+            const path = g.querySelector('.gv-wire-line')
+            const m = path.getScreenCTM()
+            const nums = path.getAttribute('d').match(/-?[\d.]+/g).map(Number)
+            const pts = []
+            for (let i = 0; i + 1 < nums.length; i += 2) {
+              pts.push([m.a * nums[i] + m.c * nums[i + 1] + m.e, m.b * nums[i] + m.d * nums[i + 1] + m.f])
+            }
+            return { id: g.dataset.edge, pts }
+          })
+          const dist = (pts, x, y) => {
+            let best = Infinity
+            for (let i = 0; i + 1 < pts.length; i++) {
+              const [a, b] = [pts[i], pts[i + 1]]
+              const dx = b[0] - a[0]
+              const dy = b[1] - a[1]
+              const l2 = dx * dx + dy * dy
+              const t = l2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)) : 0
+              best = Math.min(best, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy))
+            }
+            return best
+          }
+          const own = lines.find((l) => l.id === want)
+          let run = null
+          for (let i = 0; i + 1 < own.pts.length; i++) {
+            const [a, b] = [own.pts[i], own.pts[i + 1]]
+            const len = Math.abs(b[1] - a[1])
+            if (Math.abs(a[0] - b[0]) < 1e-6 && len > 0 && (!run || len > run.len)) {
+              run = { len, x: a[0], y: (a[1] + b[1]) / 2 }
+            }
+          }
+          const y = Math.round(run.y)
+          let found = null
+          for (const d of [0, -1, 1, -2, 2, -3, 3]) {
+            const x = Math.round(run.x) + d
+            const ds = lines.map((l) => [l.id, dist(l.pts, x, y)]).sort((p, q) => p[1] - q[1])
+            if (ds[0][0] === want && ds[1][1] - ds[0][1] > 0.25 && (!found || ds[0][1] < found.d)) {
+              found = { x, y, d: ds[0][1] }
+            }
+          }
+          return found ? [found.x, found.y] : null
+        }, id)
+      // Settled: the same spot twice in a row (arranges animate the tiles).
+      const settled = async (id) => {
+        let last = await pickOf(id)
+        if (!last) return null
+        for (let i = 0; i < 20; i++) {
+          await page.waitForTimeout(150)
+          const now = await pickOf(id)
+          if (now && last && now[0] === last[0] && now[1] === last[1]) return now
+          last = now
+        }
+        return last
+      }
+      const ids = kids.map((k) => `${k}→${boss}`)
+      const wrong = []
+      const unaimable = []
+      for (const id of ids) {
+        const spot = await settled(id)
+        if (!spot) {
+          unaimable.push(id)
+          continue
+        }
+        const [x, y] = spot
+        const before = writes.length
+        await page.mouse.click(x, y)
+        await expect.poll(() => writes.length).toBeGreaterThan(before)
+        const report = id.split('→')[0]
+        if (writes[before].name !== report) wrong.push(`${id} removed ${writes[before].name}`)
+        await page.locator('.gv-orgtoast .undo').click()
+        await expect(page.locator('.gv-wire')).toHaveCount(n)
+      }
+      // Only the first row (one shared bus, no lane of its own) has no pixel of its own.
+      expect(unaimable.length).toBeLessThanOrEqual(6)
+      expect(unaimable.length).toBeLessThan(n)
+      expect(wrong).toEqual([])
+    })
+  }
 })

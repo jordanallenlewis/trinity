@@ -1011,3 +1011,42 @@ export function routeOrgEdges(layout, agents) {
     }
   })
 }
+
+/** Distance from a point to a routed line's press area (its path without the arrowhead segment). */
+export function edgeDistance(edge, p) {
+  const pts = edge.points
+  if (!pts || pts.length < 2) return Infinity
+  const own = pts.length > 2 ? pts.slice(0, -1) : pts
+  let best = Infinity
+  for (let i = 0; i + 1 < own.length; i++) {
+    const a = own[i]
+    const b = own[i + 1]
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const len2 = dx * dx + dy * dy
+    const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0
+    best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)))
+  }
+  return best
+}
+
+/**
+ * The routed line to act on for a press at `p` (path coordinates): of the lines
+ * whose press area reaches `p` (within `reach`), the one whose drawn path is
+ * nearest. Packed lanes sit closer together than the press stroke is wide, so
+ * the browser's topmost hit is not always the line under the pointer. An exact
+ * tie goes to the line drawn later, as the browser would. Null when no routed
+ * line is in reach.
+ */
+export function nearestEdgeAt(edges, p, reach) {
+  let best = null
+  let bestD = Infinity
+  for (const e of edges) {
+    const d = edgeDistance(e, p)
+    if (d <= reach && d <= bestD) {
+      best = e
+      bestD = d
+    }
+  }
+  return best
+}
