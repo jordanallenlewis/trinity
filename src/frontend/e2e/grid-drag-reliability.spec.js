@@ -322,4 +322,64 @@ test.describe('grid drag gestures end cleanly', () => {
       await pad.cancel()
     })
   })
+
+  test.describe('tile move', () => {
+    const NAME = 'trinity-system'
+
+    async function beginTileDrag(page, { touch = false } = {}) {
+      await gotoGrid(page)
+      const tile = page.locator(`.gv-tile[data-agent="${NAME}"]`)
+      await expect(tile).toBeVisible()
+      const [x, y] = await center(tile)
+      const home = await tileTransform(page, NAME)
+      if (touch) {
+        const pad = await touchPad(page)
+        await pad.start(x, y)
+        for (let i = 1; i <= 5; i++) await pad.move(x + 60 * i, y + 40 * i)
+        return { pad, home }
+      }
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + 300, y + 200, { steps: 6 })
+      return { home }
+    }
+    const dragging = (page) => page.locator('.gv-tile.dragging')
+
+    test('@smoke a cancelled touch drops the tile back where it started', async ({ page }) => {
+      const { pad, home } = await beginTileDrag(page, { touch: true })
+      await expect(dragging(page)).toHaveCount(1)
+      await pad.cancel()
+      await expect(dragging(page)).toHaveCount(0)
+      await page.waitForTimeout(500)
+      expect(await tileTransform(page, NAME)).toBe(home)
+    })
+
+    test('@smoke window blur mid-drag drops the tile back where it started', async ({ page }) => {
+      const { home } = await beginTileDrag(page)
+      await expect(dragging(page)).toHaveCount(1)
+      await loseFocus(page)
+      await expect(dragging(page)).toHaveCount(0)
+      await page.mouse.up()
+      await page.waitForTimeout(500)
+      expect(await tileTransform(page, NAME)).toBe(home)
+    })
+
+    test('@smoke Escape mid-drag drops the tile back where it started', async ({ page }) => {
+      const { home } = await beginTileDrag(page)
+      await expect(dragging(page)).toHaveCount(1)
+      await page.keyboard.press('Escape')
+      await expect(dragging(page)).toHaveCount(0)
+      await page.mouse.up()
+      await page.waitForTimeout(500)
+      expect(await tileTransform(page, NAME)).toBe(home)
+    })
+
+    test('releasing the pointer still moves the tile', async ({ page }) => {
+      const { home } = await beginTileDrag(page)
+      await page.mouse.up()
+      await expect
+        .poll(() => tileTransform(page, NAME), { timeout: 5000 })
+        .not.toBe(home)
+    })
+  })
 })

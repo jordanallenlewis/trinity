@@ -88,7 +88,7 @@
         @pointerdown="onTilePointerDown"
         @pointermove="onTilePointerMove"
         @pointerup="onTilePointerUp"
-        @pointercancel="onTilePointerUp"
+        @pointercancel="onTilePointerCancel"
         @keydown="onTileKeydown"
       >
         <!-- Free-cell shading across the viewport while dragging -->
@@ -780,6 +780,20 @@ function onTilePointerUp(e) {
   }
 }
 
+// The pointer was taken away (a cancelled touch), the window lost focus, or
+// Escape was pressed: the tile goes back where it started. Nothing is moved,
+// no department is assigned, and no highlight is left behind.
+function abandonTileDrag() {
+  if (!draggingName.value) return
+  cancelDrag()
+  cancelOrgDrags()
+}
+
+function onTilePointerCancel(e) {
+  if (e.pointerId !== dragPointerId) return
+  abandonTileDrag()
+}
+
 function onTileTransitionEnd(name, e) {
   if (e.propertyName !== 'transform' || snappingName.value !== name) return
   snappingName.value = null
@@ -926,7 +940,8 @@ function tidyUp() {
 // Esc backs out of the open popover / org mode, innermost first.
 function onOrgKeydown(e) {
   if (e.key !== 'Escape') return
-  if (tilesMenuOpen.value) tilesMenuOpen.value = false
+  if (draggingName.value) abandonTileDrag()
+  else if (tilesMenuOpen.value) tilesMenuOpen.value = false
   else if (newDeptOpen.value) closeNewDept()
   else if (assignMode.value) endAssignMode()
 }
@@ -966,6 +981,7 @@ onMounted(() => {
   // Wheel needs passive:false to preventDefault page scroll.
   canvasEl.value.addEventListener('wheel', onWheel, { passive: false })
   window.addEventListener('keydown', onOrgKeydown)
+  window.addEventListener('blur', abandonTileDrag)
   // A debounced layout write must survive the tab going away (ent#413). Its
   // own listener, not the store's visibility poll hook, which `stopPolling`
   // tears down.
@@ -991,6 +1007,7 @@ onBeforeUnmount(() => {
   clearTimeout(snapFallbackTimer)
   if (rafId) cancelAnimationFrame(rafId)
   window.removeEventListener('keydown', onOrgKeydown)
+  window.removeEventListener('blur', abandonTileDrag)
   destroyOrg()
 })
 </script>
