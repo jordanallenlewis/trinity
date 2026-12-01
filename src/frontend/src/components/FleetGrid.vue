@@ -365,10 +365,13 @@
     </div>
 
     <!-- Org toast: completed verbs (+Undo); failures persist until dismissed -->
-    <div v-if="orgToast" class="gv-orgtoast" :class="orgToast.type" role="status">
-      <span class="msg">{{ orgToast.message }}</span>
-      <button v-if="orgToast.undo" type="button" class="undo" @click="undoToast">Undo</button>
-      <button type="button" class="x" aria-label="Dismiss" @click="dismissToast">✕</button>
+    <!-- The live region stays mounted so each message is announced when it appears. -->
+    <div class="gv-orgtoast-live" role="status">
+      <div v-if="orgToast" class="gv-orgtoast" :class="orgToast.type">
+        <span class="msg">{{ orgToast.message }}</span>
+        <button v-if="orgToast.undo" type="button" class="undo" @click="undoToast">Undo</button>
+        <button type="button" class="x" aria-label="Dismiss" @click="dismissToast">✕</button>
+      </div>
     </div>
 
     <!-- Keyboard connect: armed from a port with Enter / Space -->

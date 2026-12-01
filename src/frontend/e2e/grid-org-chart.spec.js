@@ -124,6 +124,19 @@ test.describe('grid Arrange: Org chart', () => {
     await expect(keepSwitch(page)).toHaveAttribute('aria-checked', 'true')
   })
 
+  test('the toast is announced through a live region that is mounted before its text', async ({ page }) => {
+    await open(page)
+    const live = page.locator('.gv-orgtoast-live')
+    await expect(live).toHaveAttribute('role', 'status')
+    await expect(live).toHaveText('')
+    await orgButton(page).click()
+    await expect(live).toContainText('Arranged as an org chart')
+    await expect(live.locator('.gv-orgtoast')).toBeVisible()
+    await live.locator('.undo').click()
+    await expect(live).toHaveText('')
+    await expect(live).toHaveAttribute('role', 'status')
+  })
+
   test('works from the keyboard alone', async ({ page }) => {
     await open(page)
     // Start on the first control of the cluster, then reach the rest by Tab alone.
