@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { clearBrowserGridState, resetServerGridPrefs } from './helpers/grid-prefs.js'
+import { gotoGridWithStandIns } from './helpers/org-stand-ins.js'
 
 /**
  * Grid drag gestures must always end cleanly.
@@ -264,6 +265,45 @@ test.describe('grid drag gestures end cleanly', () => {
       await page.mouse.up({ button: 'right' })
     })
 
+    test('a press 9px above a tile starts no connect', async ({
+      page,
+    }) => {
+      await gotoGrid(page)
+      priorTags = await getTags(page, 'trinity-system')
+      await setTags(page, 'trinity-system', ['dept-e2e-drag'])
+      const head = page.locator('.gv-zone', { hasText: 'e2e-drag' }).locator('.gv-zonehead')
+      await expect(head).toBeVisible({ timeout: 15000 })
+      const [hx, hy] = await center(head)
+      await page.mouse.move(hx, hy)
+      await page.mouse.wheel(0, -500)
+      await page.waitForTimeout(200)
+      const tile = await page.locator('.gv-tile[data-agent="trinity-system"]').boundingBox()
+      const x = tile.x + tile.width / 2
+      // 9 css px above the tile, whatever the zoom: outside the 14px port.
+      const y = tile.y - 9 * (await world(page)).z
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + 100, y, { steps: 5 })
+      await expect(page.locator('.gv-wire-line.adding')).toHaveCount(0)
+      await page.mouse.up()
+    })
+
+    test('the keyboard connect hint is announced through a live region that is always mounted', async ({
+      page,
+    }) => {
+      await gotoGrid(page)
+      const live = page.locator('.gv-keyconnect-live')
+      await expect(live).toHaveAttribute('role', 'status')
+      await expect(live).toHaveText('')
+      const handle = page.locator('.gv-handle-top').first()
+      await handle.focus()
+      await page.keyboard.press('Enter')
+      await expect(live).not.toHaveText('')
+      await expect(live.locator('.gv-keyconnect')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(live).toHaveText('')
+    })
+
     test('@smoke a right-button press on a tile port does not start a connect', async ({
       page,
     }) => {
@@ -388,6 +428,49 @@ test.describe('grid drag gestures end cleanly', () => {
       expect(await tileTransform(page, NAME)).toBe(home)
     })
 
+    test('@smoke losing pointer capture mid-drag drops the tile back where it started', async ({
+      page,
+    }) => {
+      const { home } = await beginTileDrag(page)
+      await expect(dragging(page)).toHaveCount(1)
+      await page.evaluate(() => {
+        const tile = document.querySelector('.gv-tile.dragging')
+        for (let id = 0; id < 40; id++) {
+          if (tile.hasPointerCapture(id)) tile.releasePointerCapture(id)
+        }
+      })
+      await expect(dragging(page)).toHaveCount(0)
+      await page.mouse.up()
+      await page.waitForTimeout(500)
+      expect(await tileTransform(page, NAME)).toBe(home)
+      // The canvas pans again: nothing is left holding the gesture.
+      const [x, y] = await emptyPoint(page)
+      const before = await world(page)
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x - 70, y - 30, { steps: 5 })
+      await page.mouse.up()
+      expect((await world(page)).x - before.x).toBeCloseTo(-70, 0)
+    })
+
+    test('@smoke a mouse move with no button held drops the tile back where it started', async ({
+      page,
+    }) => {
+      const { home } = await beginTileDrag(page)
+      await expect(dragging(page)).toHaveCount(1)
+      await page.evaluate(() => {
+        document.querySelector('.gv-grid').dispatchEvent(
+          new PointerEvent('pointermove', {
+            pointerId: 1, pointerType: 'mouse', buttons: 0, bubbles: true, clientX: 10, clientY: 10,
+          })
+        )
+      })
+      await expect(dragging(page)).toHaveCount(0)
+      await page.mouse.up()
+      await page.waitForTimeout(500)
+      expect(await tileTransform(page, NAME)).toBe(home)
+    })
+
     test('releasing the pointer still moves the tile', async ({ page }) => {
       const { home } = await beginTileDrag(page)
       await page.mouse.up()
@@ -504,18 +587,27 @@ test.describe('grid drag gestures end cleanly', () => {
   })
 
   test.describe('press on a reporting line', () => {
-    test('@smoke dragging from a line pans the canvas and keeps the line', async ({ page }) => {
-      await gotoGrid(page)
-      const hit = page.locator('.gv-wire-hit').first()
-      // Lines need two agents; a fleet of one (trinity-system alone) has none.
-      test.skip((await hit.count()) === 0, 'needs a fleet with at least one reporting line')
-      const edges = await page.locator('.gv-wire').count()
-      const point = await hit.evaluate((path) => {
-        const q = path.getPointAtLength(path.getTotalLength() / 2)
-        const m = path.getScreenCTM()
-        return [m.a * q.x + m.c * q.y + m.e, m.b * q.x + m.d * q.y + m.f]
+    const LINE_BOSS = 'e2e-line-boss'
+    const LINE_REP = 'e2e-line-rep'
+    const openWithLine = (page) =>
+      gotoGridWithStandIns(page, {
+        names: [LINE_BOSS, LINE_REP],
+        tags: { [LINE_REP]: [`reports-to-${LINE_BOSS}`] },
       })
-      const [x, y] = point
+    const ownWire = (page) => page.locator(`.gv-wire[data-edge="${LINE_REP}→${LINE_BOSS}"]`)
+    const wireMid = (page) =>
+      ownWire(page)
+        .locator('.gv-wire-hit')
+        .evaluate((path) => {
+          const q = path.getPointAtLength(path.getTotalLength() / 2)
+          const m = path.getScreenCTM()
+          return [m.a * q.x + m.c * q.y + m.e, m.b * q.x + m.d * q.y + m.f]
+        })
+
+    test('@smoke dragging from a line pans the canvas and keeps the line', async ({ page }) => {
+      await openWithLine(page)
+      const edges = await page.locator('.gv-wire').count()
+      const [x, y] = await wireMid(page)
       const before = await world(page)
       await page.mouse.move(x, y)
       await page.mouse.down()
@@ -525,6 +617,57 @@ test.describe('grid drag gestures end cleanly', () => {
       expect(after.x - before.x).toBeCloseTo(80, 0)
       expect(after.y - before.y).toBeCloseTo(60, 0)
       await expect(page.locator('.gv-wire')).toHaveCount(edges)
+    })
+
+    test('a press on a line released outside the canvas does not pan on the next move', async ({
+      page,
+    }) => {
+      await openWithLine(page)
+      const [x, y] = await wireMid(page)
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      // The release lands on the page header, where the canvas never sees it.
+      await page.evaluate(() => {
+        document.body.dispatchEvent(
+          new PointerEvent('pointerup', { pointerId: 1, pointerType: 'mouse', bubbles: true })
+        )
+      })
+      const before = await world(page)
+      await page.mouse.move(x + 60, y + 90, { steps: 6 })
+      await page.mouse.move(x + 120, y + 140, { steps: 6 })
+      expect(await world(page)).toEqual(before)
+      await expect(page.locator('.fleet-canvas.panning')).toHaveCount(0)
+      await page.mouse.up()
+    })
+
+    test('a bare mouse move with no button held ends a pending line press', async ({ page }) => {
+      await openWithLine(page)
+      const [x, y] = await wireMid(page)
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      // The release never reaches the page: send a move that reports no buttons.
+      await page.evaluate(
+        ([px, py]) => {
+          document.querySelector('.fleet-canvas').dispatchEvent(
+            new PointerEvent('pointermove', {
+              pointerId: 1, pointerType: 'mouse', buttons: 0, bubbles: true, clientX: px, clientY: py,
+            })
+          )
+        },
+        [x + 1, y + 1]
+      )
+      const before = await world(page)
+      await page.evaluate(
+        ([px, py]) => {
+          document.querySelector('.fleet-canvas').dispatchEvent(
+            new PointerEvent('pointermove', {
+              pointerId: 1, pointerType: 'mouse', buttons: 0, bubbles: true, clientX: px, clientY: py,
+            })
+          )
+        },
+        [x + 90, y + 90]
+      )
+      expect(await world(page)).toEqual(before)
     })
   })
 

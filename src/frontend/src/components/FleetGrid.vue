@@ -96,6 +96,7 @@
         @pointermove="onTilePointerMove"
         @pointerup="onTilePointerUp"
         @pointercancel="onTilePointerCancel"
+        @lostpointercapture="onTilePointerCancel"
         @keydown="onTileKeydown"
       >
         <!-- Free-cell shading across the viewport while dragging -->
@@ -371,9 +372,12 @@
     </div>
 
     <!-- Keyboard connect: armed from a port with Enter / Space -->
-    <div v-if="keyConnect" class="gv-orgtoast gv-keyconnect" role="status">
-      <span class="msg">{{ keyConnectHint }}</span>
-      <button type="button" class="x" aria-label="Cancel connecting" @click="cancelKeyConnect">✕</button>
+    <!-- The live region stays mounted so the hint is announced when it appears. -->
+    <div class="gv-keyconnect-live" role="status">
+      <div v-if="keyConnect" class="gv-orgtoast gv-keyconnect">
+        <span class="msg">{{ keyConnectHint }}</span>
+        <button type="button" class="x" aria-label="Cancel connecting" @click="cancelKeyConnect">✕</button>
+      </div>
     </div>
 
     <!-- Persistence notice (ent#413): the server could not load or save the
@@ -853,6 +857,12 @@ function onTilePointerDown(e) {
 
 function onTilePointerMove(e) {
   if (!draggingName.value || e.pointerId !== dragPointerId) return
+  // A mouse move with no button held means the release was never seen: end the
+  // drag the way a cancel does (the tile goes home, nothing is written).
+  if (e.pointerType === 'mouse' && e.buttons === 0) {
+    abandonTileDrag()
+    return
+  }
   // Zoom-aware: screen deltas ÷ zoom so the tile follows the cursor 1:1.
   curX = originX + (e.clientX - startPX) / vz.value
   curY = originY + (e.clientY - startPY) / vz.value
@@ -1088,7 +1098,15 @@ function onCanvasDragStart(e) {
   e.preventDefault()
 }
 
+// A press on a line that is released where the canvas never sees it (outside
+// the canvas or the window, a native menu) must not leave the next bare move
+// panning: any release anywhere ends the press.
+function onWindowPointerEnd(e) {
+  if (wirePress && e.pointerId === wirePress.id) wirePress = null
+}
+
 function onCanvasPointerMove(e) {
+  if (wirePress && e.pointerType === 'mouse' && e.buttons === 0) wirePress = null
   if (wirePress && e.pointerId === wirePress.id && !isPanning.value) {
     if (Math.hypot(e.clientX - wirePress.x, e.clientY - wirePress.y) < WIRE_PAN_SLOP) return
     const origin = { pointerId: e.pointerId, clientX: wirePress.x, clientY: wirePress.y }
@@ -1167,6 +1185,8 @@ onMounted(() => {
   canvasEl.value.addEventListener('wheel', onWheel, { passive: false })
   window.addEventListener('keydown', onOrgKeydown)
   window.addEventListener('blur', onWindowBlur)
+  window.addEventListener('pointerup', onWindowPointerEnd, true)
+  window.addEventListener('pointercancel', onWindowPointerEnd, true)
   // A debounced layout write must survive the tab going away (ent#413). Its
   // own listener, not the store's visibility poll hook, which `stopPolling`
   // tears down.
@@ -1193,6 +1213,8 @@ onBeforeUnmount(() => {
   if (rafId) cancelAnimationFrame(rafId)
   window.removeEventListener('keydown', onOrgKeydown)
   window.removeEventListener('blur', onWindowBlur)
+  window.removeEventListener('pointerup', onWindowPointerEnd, true)
+  window.removeEventListener('pointercancel', onWindowPointerEnd, true)
   destroyOrg()
 })
 </script>
@@ -1752,7 +1774,7 @@ onBeforeUnmount(() => {
 }
 /* The top port reaches only a few px above the tile, so a press on the
    department header just above the tile still starts a block move. */
-.gv-handle-top::before {
+.gv-handle.gv-handle-top::before {
   inset: 0 -8px -8px;
 }
 /* A larger invisible hit area than the 14px dot (fingers, imprecise pointers). */
