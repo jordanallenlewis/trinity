@@ -224,6 +224,23 @@ describe('the tokens', () => {
 })
 
 describe('the fonts', () => {
+  it('declares each of the eight @font-face rules with its family, weight, style, file and display', () => {
+    const css = raw('../../src/brand/fonts.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    const faces = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => Object.fromEntries(
+      m[1].split(';').map((d) => d.trim()).filter(Boolean).map((d) => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()])))
+    const want = []
+    for (const [family, slug] of [['IBM Plex Sans', 'sans'], ['IBM Plex Mono', 'mono']]) {
+      for (const weight of [400, 500, 600, 700]) {
+        want.push({
+          'font-family': `'${family}'`, 'font-weight': String(weight), 'font-style': 'normal', 'font-display': 'swap',
+          src: `url('./fonts/ibm-plex-${slug}-latin-${weight}-normal.woff2') format('woff2')`,
+        })
+      }
+    }
+    expect(faces).toEqual(want)
+    for (const f of faces) expect(existsSync(path(`../../src/brand/${f.src.match(/url\('\.\/([^']+)'\)/)[1]}`))).toBe(true)
+  })
+
   const dir = '../../src/brand/fonts/'
   const files = readdirSync(path(dir))
   const woff = files.filter((f) => f.endsWith('.woff2'))
