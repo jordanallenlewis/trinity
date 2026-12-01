@@ -1,4 +1,25 @@
 const colors = require('tailwindcss/colors')
+// determinity:brand: the gray surfaces come from the brand tokens (src/brand/tokens.json).
+const dtm = require('./src/brand/tokens.json')
+const mixHex = (a, b, t) => {
+  const c = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+  const [x, y] = [c(a), c(b)]
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')
+}
+const dtmGray = {
+  50: dtm.light.bg,
+  100: dtm.dark.text,
+  200: dtm.light.border,
+  300: mixHex(dtm.light.border, dtm.dark.muted, 0.5),
+  400: dtm.dark.muted,
+  500: mixHex(dtm.light.muted, dtm.dark.muted, 0.25),
+  600: dtm.light.muted,
+  700: dtm.dark.border,
+  750: mixHex(dtm.dark.border, dtm.dark.surface, 0.5),
+  800: dtm.dark.surface,
+  900: dtm.dark.bg,
+  950: mixHex(dtm.dark.bg, '#000000', 0.5),
+}
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -22,7 +43,7 @@ export default {
       //   action-*  interactive surface that performs a verb (primary buttons,
       //             links, focus rings).
       colors: {
-        gray: { ...colors.gray, 750: 'rgb(42, 48, 60)' },
+        gray: dtmGray, // determinity:brand
         'status-success':    colors.green,
         'status-warning':    colors.yellow,
         'status-danger':     colors.red,
@@ -41,6 +62,10 @@ export default {
       // NOTHING until this entry made the documented recipe expressible.
       opacity: {
         16: '.16',
+      },
+      fontFamily: {
+        sans: ['var(--dtm-font-sans)'], // determinity:brand
+        mono: ['var(--dtm-font-mono)'], // determinity:brand
       },
     },
   },

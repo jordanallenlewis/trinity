@@ -12,7 +12,9 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { readFileSync, readdirSync } from 'fs'
-import { fileURLToPath } from 'url'
+import { fileURLToPath, URL as NodeURL } from 'url'
+import { join } from 'path'
+import { createHash } from 'crypto'
 
 vi.hoisted(() => {
   window.matchMedia = window.matchMedia || ((q) => ({
@@ -105,10 +107,28 @@ describe('brand values', () => {
     expect(poweredByShowsLogo({ showLogo: true, logo: 'x.svg' })).toBe(true)
   })
 
-  it('ships no Trinity logo file in the brand folders', () => {
-    for (const rel of ['../../src/brand/assets/', '../../public/brand/']) {
-      const files = readdirSync(fileURLToPath(new URL(rel, import.meta.url)))
-      expect(files.filter((f) => /trinity/i.test(f))).toEqual([])
+  it('ships no Trinity logo file anywhere in public/ or the brand folder', () => {
+    // Every file under public/ (icons included) and src/brand/, any extension. A name with trinity or ability in it fails
+    // unless it is one of the files below, each pinned by path and by the sha256 of its upstream blob. The four icons
+    // are upstream files nothing references; the other two are the credit component and an upstream stylesheet.
+    const held = {
+      'public/icons/trinity-mobile.svg': 'b9f5978eb16020025111259573693316b9447d220951225ae2530679f3891832',
+      'public/icons/trinity-mobile-192.png': '1602a80acedd6df321255a4360df64b030df523a5956f3411aa4ce8121c27a14',
+      'public/icons/trinity-mobile-512.png': '0999d67c77b5ff2f87ab8eb699013b8f28c4085614266d37ae91b451dcbb2816',
+      'public/icons/apple-touch-icon-mobile.png': '28a896842b578ca4bb2559b1b1e4b526026b4955d996d737ae3e68b507549aac',
+      'public/brain-orb/orb-trinity.css': null,
+      'src/brand/PoweredByTrinity.vue': null,
+    }
+    const root = fileURLToPath(new NodeURL('../../', import.meta.url))
+    const walk = (dir) => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`])
+    const files = [...walk('public'), ...walk('src/brand')]
+    expect(files.length).toBeGreaterThan(40)
+    const named = files.filter((f) => /trinity|ability|icon-mobile/i.test(f.split('/').pop()))
+    expect(named.filter((f) => !(f in held))).toEqual([])
+    expect(Object.keys(held).filter((f) => !named.includes(f))).toEqual([])
+    for (const [f, sha] of Object.entries(held)) {
+      if (sha) expect(createHash('sha256').update(readFileSync(join(root, f))).digest('hex'), f).toBe(sha)
     }
   })
 })
@@ -190,7 +210,7 @@ describe('the page shell', () => {
   it('titles the page and the installed app as Determinity, with Determinity icons', () => {
     const index = raw('../../index.html')
     const manifest = JSON.parse(raw('../../public/mobile-manifest.json'))
-    expect(index).toContain('<title>Determinity')
+    expect(index).toContain('<title>Determinity</title>')
     expect(index).not.toMatch(TRINITY_LOGO)
     expect(manifest.short_name).toBe('Determinity')
     expect(manifest.name).toContain('Determinity')

@@ -107,18 +107,18 @@ describe('ent#556 dark mode is correct', () => {
       const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16))
       return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
-    const fileInk = (file) => inkOfSvg(readFileSync(fileURLToPath(new URL(`../../src/brand/assets/${file}`, import.meta.url)), 'utf8'))
+    const fileInk = (file) => inkOfSvg(readFileSync(fileURLToPath(new URL(`../../src/brand/${file}`, import.meta.url)), 'utf8'))
     const resolvedInk = (mark) => {
       if (!mark.startsWith('data:')) return fileInk(mark.split('/').pop())
       const body = mark.slice(mark.indexOf(',') + 1)
       return inkOfSvg(mark.includes(';base64') ? Buffer.from(body, 'base64').toString('utf8') : decodeURIComponent(body))
     }
-    expect(resolvedInk(FORK_BRAND.mark.light)).toBe(fileInk('determinity-mark-light.svg'))
-    expect(resolvedInk(FORK_BRAND.mark.dark)).toBe(fileInk('determinity-mark-dark.svg'))
+    expect(resolvedInk(FORK_BRAND.mark.light)).toBe(fileInk('mark-light.svg'))
+    expect(resolvedInk(FORK_BRAND.mark.dark)).toBe(fileInk('mark-dark.svg'))
     expect(resolvedInk(FORK_BRAND.mark.light)).toBeLessThan(resolvedInk(FORK_BRAND.mark.dark))
     const source = read('../../src/brand/brand.js')
-    expect(source).toMatch(/import markLight from '\.\/assets\/determinity-mark-light\.svg'/)
-    expect(source).toMatch(/import markDark from '\.\/assets\/determinity-mark-dark\.svg'/)
+    expect(source).toMatch(/import markLight from '\.\/mark-light\.svg'/)
+    expect(source).toMatch(/import markDark from '\.\/mark-dark\.svg'/)
     expect(source).toMatch(/light: markLight, dark: markDark/)
   })
 })

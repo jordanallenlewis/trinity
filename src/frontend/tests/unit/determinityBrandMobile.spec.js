@@ -67,9 +67,24 @@ describe('/m signed in', () => {
     const title = document.head.querySelector('meta[name="apple-mobile-web-app-title"]')
     expect(title.getAttribute('content')).toBe(BRAND.name)
     const icon = document.head.querySelector('link[rel="apple-touch-icon"]')
-    expect(icon.getAttribute('href')).toBe('/brand/determinity-icon-180.png')
+    expect(icon.getAttribute('href')).toBe('/icons/apple-touch-icon.png')
     expect(document.head.innerHTML).not.toMatch(/trinity-mobile|apple-touch-icon-mobile/i)
   })
+})
+
+describe('the /m credit colour', () => {
+  // The credit carries its own muted "Powered by" and primary "Trinity" colours (PoweredByTrinity.vue);
+  // a colour class on the link or on a parent would repaint the muted part.
+  for (const signedIn of [false, true]) {
+    it(`is not repainted by a colour class (signed ${signedIn ? 'in' : 'out'})`, async () => {
+      const w = await mountView(signedIn)
+      const link = w.find('[data-testid="powered-by-trinity"]')
+      for (let el = link.element; el && el !== w.element.parentElement; el = el.parentElement) {
+        expect(el.className, el.tagName).not.toMatch(/(^|\s)!?text-(action-primary|indigo|blue)/)
+      }
+      expect(link.classes()).toContain('text-[color:var(--dtm-muted)]')
+    })
+  }
 })
 
 describe('the /m service worker', () => {
