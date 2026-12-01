@@ -6,7 +6,7 @@
         <div class="login-logo">
           <img :src="BRAND.mark.dark" :alt="BRAND.mark.alt" class="w-12 h-12 mx-auto mb-2" />
           <h1 class="text-xl font-semibold text-white">{{ BRAND.name }} Mobile</h1>
-          <p class="mt-1"><PoweredByTrinity class="!text-action-primary-400" /></p>
+          <p class="mt-1"><PoweredByTrinity /></p>
         </div>
         <form @submit.prevent="handleLogin" class="login-form">
           <input
@@ -32,7 +32,7 @@
       <header class="app-header">
         <div class="min-w-0 flex flex-col">
           <h1 class="text-base font-semibold text-white truncate">{{ BRAND.name }}</h1>
-          <PoweredByTrinity class="!text-action-primary-400" />
+          <PoweredByTrinity />
         </div>
         <div class="header-actions">
           <button @click="refreshCurrentTab" class="header-btn" :class="{ 'animate-spin': refreshing }">
