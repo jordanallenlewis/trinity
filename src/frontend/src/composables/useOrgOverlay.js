@@ -158,7 +158,13 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     const mine = (fn) => (e) => {
       if (e.pointerId === pointerId) fn(e)
     }
-    const onMove = mine(move)
+    // A mouse move that reports no button held means the release happened where
+    // the page never saw it (a native menu, outside the window): the gesture
+    // is over, and it is cancelled, never committed.
+    const onMove = mine((e) => {
+      if (e.pointerType === 'mouse' && e.buttons === 0) cancel()
+      else move(e)
+    })
     const onUp = mine(up)
     const onPointerCancel = mine(cancel)
     const onBlur = () => cancel()
@@ -244,10 +250,21 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
       : null
   }
 
-  async function onConnectUp() {
+  /** The tile under a pointer event's own coordinates, if it is a valid target. */
+  function _targetAt(c, e) {
+    if (!e || typeof e.clientX !== 'number') return connectTarget.value
+    const el = document.elementFromPoint(e.clientX, e.clientY)
+    const tile = el && el.closest ? el.closest('.gv-tile') : null
+    const name = tile ? tile.dataset.agent : null
+    return resolveConnect(c.mode, c.source, name) ? name : null
+  }
+
+  async function onConnectUp(e) {
     _endConnectGesture()
     const c = connecting.value
-    const target = connectTarget.value
+    // The drop target comes from where the button was released, not from the
+    // last tile hovered a moment earlier.
+    const target = c ? _targetAt(c, e) : null
     connecting.value = null
     connectTarget.value = null
     if (!c || !target) return
@@ -494,7 +511,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     // Re-validate at drop — the layout may have changed mid-drag (roster
     // sync, newcomer placement). A stale ok is never committed.
     if (_zoneTargetsValid(zd, zd.dc, zd.dr)) {
-      gridStore.moveTiles(zd.members, zd.dc, zd.dr)
+      moveBlockManual(zd.members, zd.dc, zd.dr)
     }
   }
 
@@ -570,6 +587,20 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     gridStore.moveTile(name, c, r)
     gridStore.setOrgState({ keepArranged: false })
     _toast('Keep arranged turned off because you moved a tile', {
+      undo: () => gridStore.commitBoard(before.layout, before.patch),
+    })
+  }
+
+  /** A department block move while Keep arranged is on switches it off, like a tile move. */
+  function moveBlockManual(members, dc, dr) {
+    if (!keepArranged.value) {
+      gridStore.moveTiles(members, dc, dr)
+      return
+    }
+    const before = _orgSnapshot()
+    gridStore.moveTiles(members, dc, dr)
+    gridStore.setOrgState({ keepArranged: false })
+    _toast('Keep arranged turned off because you moved a department', {
       undo: () => gridStore.commitBoard(before.layout, before.patch),
     })
   }
