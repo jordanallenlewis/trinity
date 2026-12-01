@@ -91,8 +91,9 @@ edits:
     marker: "const PINCH_GAIN = 6"
     marker: "function onWireClick(edge) {"
     marker: "Reporting line (report → manager)"
-    removes: 33
-    adds: 203
+    marker: "Line style"
+    removes: 36
+    adds: 285
     reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below. The same file also carries the fork's grid org-line changes (arrows point report to manager, a top and a bottom connect port); those stay when the pan fix is dropped. Also the fork's drag reliability fixes (a cancelled tile drag, window blur, wheel and pinch zoom, pan after a mid-pan zoom, pan from a reporting line); they go with grid-drag-reliability.spec.js.
 
   - path: src/frontend/src/composables/useOrgOverlay.js
@@ -101,9 +102,10 @@ edits:
     marker: "function cancelConnect() {"
     marker: "function cancelZoneDrag() {"
     marker: "async function commitConnect"
-    removes: 46
-    adds: 162
-    reason: The reporting-line drag and the department block move end on pointercancel, window blur and Escape, ignore a second pointer and a non-primary button (grid-drag-reliability.spec.js). Grid reporting lines point report to manager; both connect ports share one write path and a keyboard route.
+    marker: "const lineStyle = computed"
+    removes: 47
+    adds: 172
+    reason: The reporting-line drag and the department block move end on pointercancel, window blur and Escape, ignore a second pointer and a non-primary button (grid-drag-reliability.spec.js). Grid reporting lines point report to manager; both connect ports share one write path and a keyboard route; the line style preference feeds the wire and draft geometry.
 
   - path: src/frontend/e2e/grid-drag-reliability.spec.js
     kind: fork
@@ -122,9 +124,10 @@ edits:
   - path: src/frontend/src/utils/gridOrg.js
     kind: fork
     marker: "export function resolveConnect"
-    removes: 14
-    adds: 58
-    reason: Grid reporting-line geometry: the wire and draft run report to manager with the head on the manager; helpers say which end is the manager for each port.
+    marker: "export function edgePath"
+    removes: 42
+    adds: 225
+    reason: Grid reporting-line geometry: the wire and draft run report to manager with the head on the manager; helpers say which end is the manager for each port; edgePath draws curved, straight (shared trunk) or direct lines and normalizeOrgPrefs reads the saved style.
 
   - path: src/frontend/tests/unit/gridOrg.spec.js
     kind: fork
@@ -157,8 +160,9 @@ edits:
   - path: docs/memory/feature-flows/dashboard-grid-view.md
     kind: fork
     marker: "arrow is drawn report"
-    removes: 2
-    adds: 3
+    marker: "Line style."
+    removes: 3
+    adds: 20
     reason: Grid feature flow describes the arrow direction and both ports.
 
   - path: src/frontend/src/components/InfoTile.vue
@@ -178,8 +182,9 @@ edits:
   - path: docs/user-docs/operations/dashboard.md
     kind: fork
     marker: "Reports to…"
-    removes: 1
-    adds: 1
+    marker: "Line style"
+    removes: 3
+    adds: 4
     reason: User guide describes both connect ports.
 
   - path: src/frontend/index.html
@@ -504,3 +509,38 @@ edits:
     removes: 1
     adds: 26
     reason: The gray surfaces and the font families come from the brand tokens.
+
+  - path: src/frontend/src/stores/fleetGrid.js
+    kind: fork
+    marker: "function setLineStyle"
+    removes: 5
+    adds: 15
+    reason: The saved Zones/Lines record also carries the reporting-line style; older saved records read as curved.
+
+  - path: src/frontend/tests/unit/fleetGridServerPersist.spec.js
+    kind: fork
+    marker: "line style: an older record without it reads as curved"
+    removes: 0
+    adds: 26
+    reason: Unit tests that the saved line style round-trips and that records without it read as curved.
+
+  - path: src/frontend/tests/unit/gridLineStyle.spec.js
+    kind: fork
+    marker: "edgePath straight (orthogonal)"
+    removes: 0
+    adds: 305
+    reason: Unit tests for the three reporting-line styles (geometry, arrowhead, shared trunk, degenerate cases) and the saved style.
+
+  - path: src/frontend/e2e/grid-line-style.spec.js
+    kind: fork
+    marker: "Per-user reporting-line style"
+    removes: 0
+    adds: 186
+    reason: End-to-end test for the line style control, the drawn path per style, the hover and remove behaviour, and persistence across a reload. It lists with the other fork-added grid specs.
+
+  - path: src/frontend/e2e/helpers/org-stand-ins.js
+    kind: fork
+    marker: "Open the Dashboard Grid with extra stand-in agents."
+    removes: 0
+    adds: 64
+    reason: Shared helper for grid specs that need two tiles on a live stack that only has one agent.

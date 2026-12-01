@@ -110,7 +110,7 @@ explains the colors once — never repeated per tile.
 - Layout = per-user map `agent|widget:* → {c, r}`. **Since trinity-enterprise#413
   the record of truth is the SERVER** — `user_ui_preferences` key `grid_layout`
   (the Tiles ▾ override map is `grid_widgets`, the org Zones/Lines toggles
-  `grid_org`), read in one `GET /api/users/me/preferences`, written by a
+  and line style `grid_org`), read in one `GET /api/users/me/preferences`, written by a
   trailing-debounced (800 ms) conditional `PUT /api/users/me/preferences/{key}`,
   cleared by `DELETE`. The same user gets their board on any browser; two users
   on one browser never see each other's. OSS-core by explicit decision.
@@ -713,6 +713,22 @@ convergence without a roster poll). Rename: `metadata.py:rename_agent` calls
 abort the whole rename). Hard purge: `agent_cleanup.py:cascade_delete` calls
 `delete_reports_to_refs` (dangling refs must not re-attach to a reused name).
 Soft delete keeps refs; `computeEdges` skips unplaced endpoints.
+
+**Line style.** `grid_org` also carries `lineStyle` (`curved` default |
+`straight` | `direct`). `normalizeOrgPrefs` (gridOrg.js) is the one reader: the
+key is written only when it is not `curved`, so records saved before the style
+existed read as curved and stay byte-identical. The store exposes
+`setLineStyle`; `useOrgOverlay` exposes `lineStyle` and feeds it to
+`computeEdges(layout, agents, style)` and `connectDraftGeometry(..., style)`.
+Path geometry is the pure `edgePath(style, from, to, siblings)`: it returns the
+drawn path `d`, the click path `hit`, the arrowhead `ah` (tip on the manager end,
+oriented along the final segment) and the hover-chip anchor `mid`. Straight
+makes siblings (same manager, same arrival side and axis) share one drop from
+the manager and one bus level; its `hit` leaves the shared drop out so a click
+there cannot remove the wrong report. Direct anchors each end where the
+centre-to-centre line leaves the tile. The control is a `radiogroup` in
+`.gv-orgctl` (roving tabindex, arrows/Home/End/Enter/Space). Tests:
+`tests/unit/gridLineStyle.spec.js`, `e2e/grid-line-style.spec.js`.
 
 **Guardrails.** Zones derived (hull model) — never constrain the lattice;
 bootstrap fallback (first plain tag = dept while zero `dept-*` exist

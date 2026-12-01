@@ -197,7 +197,32 @@ export function zoneAt(zones, x, y) {
   return best
 }
 
-function edgePath(ax, ay, bx, by, vertical) {
+/** Line styles for reporting lines. `curved` is the original look. */
+export const LINE_STYLES = ['curved', 'straight', 'direct']
+export const DEFAULT_LINE_STYLE = 'curved'
+
+/** Any stored/unknown value -> a valid style (older prefs have none). */
+export function normalizeLineStyle(v) {
+  return LINE_STYLES.includes(v) ? v : DEFAULT_LINE_STYLE
+}
+
+/**
+ * Normalise a saved `grid_org` record. `zones` / `lines` default on; the
+ * `lineStyle` key is only present when it is not the default, so a record
+ * saved before the style existed (or with curved lines) is byte-identical to
+ * what older builds wrote and read.
+ */
+export function normalizeOrgPrefs(v) {
+  const o = v && typeof v === 'object' ? v : {}
+  const out = { zones: o.zones !== false, lines: o.lines !== false }
+  const style = normalizeLineStyle(o.lineStyle)
+  if (style !== DEFAULT_LINE_STYLE) out.lineStyle = style
+  return out
+}
+
+const r2 = (n) => Math.round(n * 100) / 100
+
+function curvePath(ax, ay, bx, by, vertical) {
   const k = Math.min(120, Math.max(28, (vertical ? Math.abs(by - ay) : Math.abs(bx - ax)) * 0.4))
   if (vertical) {
     const s = by > ay ? 1 : -1
@@ -215,16 +240,117 @@ export function arrowheadPath(bx, by, vertical, s) {
   return `M ${bx} ${by} L ${bx - s * 8} ${by - 4} L ${bx - s * 8} ${by + 4} Z`
 }
 
+/** Arrowhead polygon with its tip at (bx, by), pointing along `deg` degrees. */
+export function arrowheadAtAngle(bx, by, deg) {
+  const t = (deg * Math.PI) / 180
+  const ux = Math.cos(t)
+  const uy = Math.sin(t)
+  const px = bx - 8 * ux
+  const py = by - 8 * uy
+  return `M ${r2(bx)} ${r2(by)} L ${r2(px - 4 * uy)} ${r2(py + 4 * ux)} L ${r2(px + 4 * uy)} ${r2(py - 4 * ux)} Z`
+}
+
 /**
- * Reporting edges as world-space cubic paths, report → manager (arrowhead at
- * the manager — "reports to" reads along the arrow; the stored `reports-to-*`
- * tag still lives on the report). Anchors sit on the facing tile edges along
- * the dominant axis. Edges whose endpoint isn't placed (dangling tag,
- * filtered roster) are skipped.
+ * Path for one reporting line, drawn report (`from`) -> manager (`to`), with
+ * the arrowhead tip on the manager end, oriented along the FINAL segment.
+ *
+ *   style    'curved' | 'straight' | 'direct' (unknown -> curved)
+ *   from, to {x, y} anchor points; `to` may carry `vertical` (arrival axis)
+ *            and `s` (travel direction +1/-1 along it); both default from the
+ *            dominant axis of the pair.
+ *   siblings anchors {x, y} of the OTHER reports of the same manager that
+ *            leave the same side, so `straight` can share one trunk: the
+ *            manager's drop and the bus sit at the same spot for all of them.
+ *
+ * Returns { d, hit, ah, mid, tip, angle }: `d` the drawn path, `hit` the path
+ * the click/hover area follows (for `straight` it leaves out the shared trunk
+ * so a click there cannot remove the wrong sibling), `ah` the arrowhead
+ * polygon, `mid` where the hover chip sits, `angle` the final segment's
+ * direction in degrees (0 = +x, 90 = +y).
  */
-export function computeEdges(layout, agents) {
+export function edgePath(style, from, to, siblings = []) {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const vertical = to.vertical ?? Math.abs(dy) >= Math.abs(dx)
+  const s = to.s ?? ((vertical ? dy : dx) >= 0 ? 1 : -1)
+  if (style === 'direct') {
+    const angle = r2((Math.atan2(dy, dx) * 180) / Math.PI)
+    const d = `M ${from.x} ${from.y} L ${to.x} ${to.y}`
+    return {
+      d,
+      hit: d,
+      ah: arrowheadAtAngle(to.x, to.y, angle),
+      mid: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
+      tip: { x: to.x, y: to.y },
+      angle,
+    }
+  }
+  const ah = arrowheadPath(to.x, to.y, vertical, s)
+  const angle = vertical ? (s > 0 ? 90 : -90) : s > 0 ? 0 : 180
+  const tip = { x: to.x, y: to.y }
+  if (style !== 'straight') {
+    return {
+      d: curvePath(from.x, from.y, to.x, to.y, vertical),
+      hit: null,
+      ah,
+      mid: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
+      tip,
+      angle,
+    }
+  }
+  // Orthogonal elbow in axis-neutral terms: u runs along the arrival axis,
+  // v across it. The bus sits halfway between the manager's anchor and the
+  // nearest report anchor of the group, so every sibling uses the same one.
+  const U = (p) => (vertical ? p.y : p.x)
+  const V = (p) => (vertical ? p.x : p.y)
+  const pt = (u, v) => (vertical ? { x: v, y: u } : { x: u, y: v })
+  const cmd = (u, v) => (vertical ? `${v} ${u}` : `${u} ${v}`)
+  const group = [from, ...siblings]
+  let near = from
+  for (const g of group) if (Math.abs(U(to) - U(g)) < Math.abs(U(to) - U(near))) near = g
+  const bus = r2((U(to) + U(near)) / 2)
+  const hv = (u) => (vertical ? 'V' : 'H') + ` ${u}`
+  const cross = (v) => (vertical ? 'H' : 'V') + ` ${v}`
+  if (V(from) === V(to)) {
+    // Same column (or row): no elbow needed, one straight run.
+    const d = `M ${from.x} ${from.y} ${hv(U(to))}`
+    return { d, hit: d, ah, mid: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, tip, angle }
+  }
+  const own = `M ${from.x} ${from.y} ${hv(bus)} ${cross(V(to))}`
+  return {
+    d: `${own} ${hv(U(to))}`,
+    hit: own,
+    ah,
+    mid: pt((U(from) + bus) / 2, V(from)),
+    tip,
+    angle,
+  }
+}
+
+/** Point where the ray from rect centre (cx, cy) toward (tx, ty) leaves the cell. */
+function rectExit(cx, cy, tx, ty) {
+  const dx = tx - cx
+  const dy = ty - cy
+  if (dx === 0 && dy === 0) return { x: cx, y: cy }
+  const k = Math.min(
+    dx === 0 ? Infinity : CELL_W / 2 / Math.abs(dx),
+    dy === 0 ? Infinity : CELL_H / 2 / Math.abs(dy)
+  )
+  return { x: r2(cx + dx * k), y: r2(cy + dy * k) }
+}
+
+/**
+ * Reporting edges as world-space paths, report -> manager (arrowhead at the
+ * manager — "reports to" reads along the arrow; the stored `reports-to-*`
+ * tag still lives on the report). Anchors sit on the facing tile edges along
+ * the dominant axis (`direct` leaves each tile where the centre-to-centre line
+ * exits it). Edges whose endpoint isn't placed (dangling tag, filtered
+ * roster) are skipped. `style` is one of LINE_STYLES (default curved).
+ */
+export function computeEdges(layout, agents, style = DEFAULT_LINE_STYLE) {
+  const st = normalizeLineStyle(style)
   const placed = new Set(Object.keys(layout))
-  const edges = []
+  const raw = []
   for (const a of agents) {
     for (const manager of managersOf(a)) {
       if (manager === a.name) continue
@@ -240,31 +366,46 @@ export function computeEdges(layout, agents) {
       const vertical = Math.abs(ry - my) >= Math.abs(rx - mx)
       // The path runs report (a) -> manager (b); `s` is the travel direction,
       // so the head at b points into the manager.
-      let ax, ay, bx, by, s
-      if (vertical) {
+      let from, to, s
+      if (st === 'direct') {
+        from = rectExit(rx, ry, mx, my)
+        to = rectExit(mx, my, rx, ry)
+        s = 1
+      } else if (vertical) {
         s = my > ry ? 1 : -1
-        ax = rx
-        ay = ry + (s * CELL_H) / 2
-        bx = mx
-        by = my - (s * CELL_H) / 2
+        from = { x: rx, y: ry + (s * CELL_H) / 2 }
+        to = { x: mx, y: my - (s * CELL_H) / 2 }
       } else {
         s = mx > rx ? 1 : -1
-        ax = rx + (s * CELL_W) / 2
-        ay = ry
-        bx = mx - (s * CELL_W) / 2
-        by = my
+        from = { x: rx + (s * CELL_W) / 2, y: ry }
+        to = { x: mx - (s * CELL_W) / 2, y: my }
       }
-      edges.push({
-        id: `${a.name}→${manager}`,
-        manager,
-        report: a.name,
-        d: edgePath(ax, ay, bx, by, vertical),
-        ah: arrowheadPath(bx, by, vertical, s),
-        mid: { x: (ax + bx) / 2, y: (ay + by) / 2 },
-      })
+      raw.push({ report: a.name, manager, from, to: { ...to, vertical, s } })
     }
   }
-  return edges
+  // Reports of one manager leaving the same side share a trunk (straight).
+  const groups = new Map()
+  for (const e of raw) {
+    const key = `${e.manager}|${e.to.vertical}|${e.to.s}`
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(e)
+  }
+  return raw.map((e) => {
+    const sibs = (groups.get(`${e.manager}|${e.to.vertical}|${e.to.s}`) || [])
+      .filter((o) => o !== e)
+      .map((o) => o.from)
+    const p = edgePath(st, e.from, e.to, sibs)
+    return {
+      id: `${e.report}→${e.manager}`,
+      manager: e.manager,
+      report: e.report,
+      d: p.d,
+      hit: p.hit || p.d,
+      ah: p.ah,
+      mid: p.mid,
+      angle: p.angle,
+    }
+  })
 }
 
 /**
@@ -294,17 +435,29 @@ export function resolveConnect(mode, source, target) {
  * a committed wire so both ports read the same way: the arrowhead always sits
  * at the MANAGER end. `(sx, sy)` is the source port, `(x, y)` the cursor.
  * `head` names the end that carries the arrowhead ('source' | 'cursor').
+ * `style` is one of LINE_STYLES; the draft follows the selected one.
  */
-export function connectDraftGeometry(mode, sx, sy, x, y) {
+export function connectDraftGeometry(mode, sx, sy, x, y, style = DEFAULT_LINE_STYLE) {
   const managerIsSource = mode === 'add-report'
   const from = managerIsSource ? { x, y } : { x: sx, y: sy } // report end
   const to = managerIsSource ? { x: sx, y: sy } : { x, y } // manager end
+  const st = normalizeLineStyle(style)
+  const head = managerIsSource ? 'source' : 'cursor'
+  if (st === 'direct') {
+    const p = edgePath('direct', from, to)
+    return { d: p.d, ah: p.ah, head, angle: p.angle }
+  }
   const s = to.y >= from.y ? 1 : -1
+  if (st === 'straight') {
+    const p = edgePath(st, from, { ...to, vertical: true, s })
+    return { d: p.d, ah: p.ah, head, angle: p.angle }
+  }
   const k = Math.min(120, Math.max(30, Math.abs(to.y - from.y) * 0.4))
   return {
     d: `M ${from.x} ${from.y} C ${from.x} ${from.y + s * k}, ${to.x} ${to.y - s * k}, ${to.x} ${to.y}`,
     ah: arrowheadPath(to.x, to.y, true, s),
-    head: managerIsSource ? 'source' : 'cursor',
+    head,
+    angle: s > 0 ? 90 : -90,
   }
 }
 

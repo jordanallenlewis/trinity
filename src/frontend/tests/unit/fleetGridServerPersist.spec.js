@@ -216,6 +216,32 @@ describe('load order', () => {
     expect(JSON.parse(localStorage.getItem(userScopedKey(ORG_KEY, 'alice')))).toEqual({ zones: false, lines: true })
     expect(JSON.parse(localStorage.getItem(userScopedKey(WIDGET_PREFS_KEY, 'alice')))).toEqual({ executions: false })
   })
+
+  it('line style: an older record without it reads as curved, a saved one is kept', async () => {
+    serverHas({ grid_org: rec({ zones: true, lines: true }) })
+    let store = useFleetGridStore()
+    await store.loadPreferences()
+    await settle()
+    expect(store.orgPrefs.lineStyle).toBeUndefined()
+
+    store.setLineStyle('straight')
+    expect(store.orgPrefs).toEqual({ zones: true, lines: true, lineStyle: 'straight' })
+    expect(JSON.parse(localStorage.getItem(userScopedKey(ORG_KEY, 'alice')))).toEqual({ zones: true, lines: true, lineStyle: 'straight' })
+    store.setOrgPref('zones', false)
+    expect(store.orgPrefs.lineStyle).toBe('straight')
+    store.setLineStyle('curved')
+    expect(store.orgPrefs).toEqual({ zones: false, lines: true })
+    store.setLineStyle('bogus')
+    expect(store.orgPrefs).toEqual({ zones: false, lines: true })
+  })
+
+  it('line style arrives from the server record', async () => {
+    serverHas({ grid_org: rec({ zones: true, lines: true, lineStyle: 'direct' }) })
+    const store = useFleetGridStore()
+    await store.loadPreferences()
+    await settle()
+    expect(store.orgPrefs.lineStyle).toBe('direct')
+  })
 })
 
 describe('writes', () => {

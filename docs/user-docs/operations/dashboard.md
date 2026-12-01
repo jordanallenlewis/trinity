@@ -15,7 +15,7 @@ The Dashboard is also where you create agents: **Create Agent** sits in the head
 | **Info tile** | A fleet-level readout that shares the Grid canvas with agent tiles. It summarizes; it never operates an agent. |
 | **Department** | A visual grouping of agents on the Grid canvas, backed by a `dept-<name>` tag. |
 | **Reporting line** | An arrow between two tiles on the Grid, backed by a `reports-to-<agent>` tag on the reporting agent. |
-| **Board preferences** | Your Grid tile positions, your info-tile selection, and the Zones/Lines toggles. Saved to your user account on the server, so the same board follows you to any browser. |
+| **Board preferences** | Your Grid tile positions, your info-tile selection, the Zones/Lines toggles, and your line style. Saved to your user account on the server, so the same board follows you to any browser. |
 
 ## How It Works
 
@@ -66,7 +66,7 @@ A magnetic tile canvas. It holds two kinds of occupant on one lattice: **agent t
 
 Everything in that list applies to info tiles too — they drag, swap, tidy, and take keyboard focus exactly like agent tiles.
 
-**What persists, and where.** Three things are saved to your user account on the server: tile positions, which info tiles you show (the **Tiles ▾** choices), and the **Zones** / **Lines** toggles. Sign in from another browser or device and the same board comes back; two people sharing one browser never see each other's board. Each is stored separately, so resetting your tile selection never disturbs your layout or the org toggles. Your browser keeps a per-user copy so the board paints before the server answers and stays editable if the server can't be reached; if a save or load fails, a dismissable notice on the canvas says so (`Couldn't save your layout to the server (…)`) and the change is retried on your next edit. A board you arranged before this release is adopted into the account of the first person who signs in on that browser after upgrading; everyone after starts from the default. **Reset** clears your server record and your browser copy, then re-saves the default.
+**What persists, and where.** Three things are saved to your user account on the server: tile positions, which info tiles you show (the **Tiles ▾** choices), and the **Zones** / **Lines** toggles with your line style. Sign in from another browser or device and the same board comes back; two people sharing one browser never see each other's board. Each is stored separately, so resetting your tile selection never disturbs your layout or the org toggles. Your browser keeps a per-user copy so the board paints before the server answers and stays editable if the server can't be reached; if a save or load fails, a dismissable notice on the canvas says so (`Couldn't save your layout to the server (…)`) and the change is retried on your next edit. A board you arranged before this release is adopted into the account of the first person who signs in on that browser after upgrading; everyone after starts from the default. **Reset** clears your server record and your browser copy, then re-saves the default.
 
 The view mode, the List view's name/status filters, and the header filters stay browser-local.
 
@@ -105,6 +105,7 @@ The Grid can render an organizational layer on top of the same lattice, so a fle
 
 - **Departments** are drawn as labelled zones around their member tiles. Each department gets its own color, and members carry a matching ribbon on their tile.
 - **Reporting lines** are drawn as arrows between tiles. The arrow points from the reporting agent to the one it reports to.
+- **Line style** — a **Curved / Straight / Direct** choice sits beside **Zones** and **Lines** (it shows while Lines is on). **Curved** is the default. **Straight** draws right-angle lines, and agents that report to the same manager share one vertical drop from the manager and one horizontal run. **Direct** draws one straight segment from each report to its manager. In every style the arrowhead sits on the manager end and points along the last segment, the legend sample matches, and the line you drag while connecting uses the same style. It is a keyboard-operable radio group (arrow keys move and select). Click a line to remove it; with Straight, click the part that leaves the report, since the shared drop into the manager belongs to every report at once.
 - **Assign by drag** — drop a tile into a zone to move it into that department, or use **New dept** to create one and click agents to assign them.
 - **Draw a line** — every tile has two connect ports. Drag from the **top** port (**Reports to…**) up onto the agent's manager, or from the **bottom** port (**Add a report…**) down onto an agent that should report to it. Both write the same line and both draw the arrow with its head on the manager. A live pill previews the relationship before you drop. From the keyboard, Tab to a port, press Enter or Space, Tab to the other tile and press Enter; Escape cancels. Info tiles are never line endpoints.
 - **Move a department** — drag its zone header to relocate the whole group.

@@ -53,7 +53,7 @@
           <g v-for="e in wireLayer.edges" :key="e.id" class="gv-wire" :class="edgeClass(e)">
             <path
               class="gv-wire-hit"
-              :d="e.d"
+              :d="e.hit"
               @click.stop="onWireClick(e)"
               @pointerenter="onEdgeEnter(e)"
               @pointerleave="onEdgeLeave(e)"
@@ -267,6 +267,28 @@
     <div class="gv-orgctl">
       <button type="button" :class="{ on: showZones }" title="Show department zones (dept-* tags; plain tags as fallback)" @click="toggleZones">Zones</button>
       <button type="button" :class="{ on: showLines }" title="Show reporting lines (reports-to-* tags)" @click="toggleLines">Lines</button>
+      <div
+        v-if="showLines"
+        class="gv-linestyle"
+        role="radiogroup"
+        aria-label="Line style"
+        data-testid="line-style"
+        @keydown="onLineStyleKey"
+      >
+        <button
+          v-for="o in LINE_STYLE_OPTIONS"
+          :key="o.value"
+          type="button"
+          role="radio"
+          class="gv-ls-opt"
+          :class="{ on: lineStyle === o.value }"
+          :aria-checked="lineStyle === o.value ? 'true' : 'false'"
+          :tabindex="lineStyle === o.value ? 0 : -1"
+          :data-style="o.value"
+          :title="o.title"
+          @click="setLineStyle(o.value)"
+        >{{ o.label }}</button>
+      </div>
       <button
         type="button"
         class="act"
@@ -343,7 +365,11 @@
       <span><i class="lm"></i>Manual · MCP</span>
       <span><i class="le"></i>External</span>
       <span v-if="showLines" class="lrep" title="Reporting line (report → manager)">
-        <svg viewBox="0 0 22 8" width="22" height="8" aria-hidden="true"><path d="M0 4 H14" stroke="currentColor" stroke-width="1.5" fill="none"></path><path d="M13 0.8 L21 4 L13 7.2 Z" fill="currentColor"></path></svg>
+        <svg viewBox="0 0 22 8" width="22" height="8" aria-hidden="true" :data-style="lineStyle">
+          <template v-if="lineStyle === 'curved'"><path d="M0 4 H14" stroke="currentColor" stroke-width="1.5" fill="none"></path><path d="M13 0.8 L21 4 L13 7.2 Z" fill="currentColor"></path></template>
+          <template v-else-if="lineStyle === 'straight'"><path d="M0 7 H7 V4 H14" stroke="currentColor" stroke-width="1.5" fill="none"></path><path d="M13 0.8 L21 4 L13 7.2 Z" fill="currentColor"></path></template>
+          <template v-else><path d="M0 7 L13.5 1.6" stroke="currentColor" stroke-width="1.5" fill="none"></path><path d="M21 0.8 L12.4 1.6 L15.6 5.2 Z" fill="currentColor"></path></template>
+        </svg>
         <span class="sr-only">Arrow points from the report to its manager. </span>Reports to
       </span>
     </div>
@@ -604,6 +630,33 @@ function cancelDrag() {
   target = null
 }
 
+// Line style control: a radio group (arrows move and select, Enter/Space
+// select, roving tabindex).
+const LINE_STYLE_OPTIONS = [
+  { value: 'curved', label: 'Curved', title: 'Curved reporting lines' },
+  { value: 'straight', label: 'Straight', title: 'Right-angle lines; reports of one manager share a trunk' },
+  { value: 'direct', label: 'Direct', title: 'A straight segment from each report to its manager' },
+]
+function onLineStyleKey(e) {
+  const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
+  const i = LINE_STYLE_OPTIONS.findIndex((o) => o.value === lineStyle.value)
+  let next = null
+  if (e.key in keys) {
+    next = LINE_STYLE_OPTIONS[(i + keys[e.key] + LINE_STYLE_OPTIONS.length) % LINE_STYLE_OPTIONS.length]
+  } else if (e.key === 'Home') next = LINE_STYLE_OPTIONS[0]
+  else if (e.key === 'End') next = LINE_STYLE_OPTIONS[LINE_STYLE_OPTIONS.length - 1]
+  else if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset?.style) {
+    e.preventDefault()
+    setLineStyle(e.target.dataset.style)
+    return
+  }
+  if (!next) return
+  e.preventDefault()
+  const group = e.currentTarget
+  setLineStyle(next.value)
+  nextTick(() => group?.querySelector(`[data-style="${next.value}"]`)?.focus())
+}
+
 // --- org overlay (zones + reporting lines) — trinity-enterprise#305 ---
 // All org state/handlers live in the composable; FleetGrid owns the canvas.
 const {
@@ -611,6 +664,8 @@ const {
   showLines,
   toggleZones,
   toggleLines,
+  lineStyle,
+  setLineStyle,
   deptByAgent,
   zones,
   wireLayer,
@@ -1790,6 +1845,9 @@ onBeforeUnmount(() => {
 }
 
 .gv-orgctl {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(100% - 32px);
   position: absolute;
   top: 14px;
   right: 16px;
@@ -1820,6 +1878,16 @@ onBeforeUnmount(() => {
 .gv-orgctl button.on {
   background: var(--gv-btn-bg);
   color: var(--gv-btn-text);
+}
+.gv-linestyle {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+  gap: 2px;
+  border-left: 1px solid var(--gv-border);
+  padding-left: 4px;
+  margin-left: 2px;
 }
 .gv-orgctl button:focus-visible {
   outline: 2px solid var(--gv-blue);
@@ -1919,7 +1987,9 @@ onBeforeUnmount(() => {
 .gv-assignbanner,
 .gv-emptyzones {
   position: absolute;
-  top: 14px;
+  /* Below the org controls (the line-style group made them wider, so a
+     centred banner on the same row would sit under them). */
+  top: 58px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 35;
@@ -2020,6 +2090,15 @@ onBeforeUnmount(() => {
 .gv-legend .lrep svg {
   color: var(--gv-wire);
   display: block;
+}
+
+@media (max-width: 720px) {
+  /* The org controls wrap onto several rows on a phone. */
+  .gv-emptyzones {
+    top: 118px;
+    max-width: calc(100% - 32px);
+    white-space: normal;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

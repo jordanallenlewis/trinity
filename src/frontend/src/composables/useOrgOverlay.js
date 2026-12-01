@@ -25,6 +25,8 @@ import {
   orgTagFits,
   resolveConnect,
   connectDraftGeometry,
+  normalizeLineStyle,
+  LINE_STYLES,
 } from '@/utils/gridOrg'
 
 /**
@@ -47,6 +49,11 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
   const showZones = computed(() => gridStore.orgPrefs.zones !== false)
   const showLines = computed(() => gridStore.orgPrefs.lines !== false)
 
+  const lineStyle = computed(() => normalizeLineStyle(gridStore.orgPrefs.lineStyle))
+  function setLineStyle(style) {
+    if (LINE_STYLES.includes(style)) gridStore.setLineStyle(style)
+  }
+
   function toggleZones() {
     gridStore.setOrgPref('zones', !showZones.value)
   }
@@ -66,7 +73,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
   // draw outside the box) — pointermove never re-runs computeEdges.
   const wireLayer = computed(() => {
     if (!showLines.value) return null
-    const edges = computeEdges(layout.value, agents.value)
+    const edges = computeEdges(layout.value, agents.value, lineStyle.value)
     if (edges.length === 0 && !connecting.value) return null
     const b = layoutBBox(layout.value)
     const M = 200
@@ -305,7 +312,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
   const connectDraft = computed(() => {
     const c = connecting.value
     if (!c) return null
-    return connectDraftGeometry(c.mode, c.sx, c.sy, c.x, c.y)
+    return connectDraftGeometry(c.mode, c.sx, c.sy, c.x, c.y, lineStyle.value)
   })
 
   /** Live pill text for the in-flight drag, e.g. "a will report to b". */
@@ -584,6 +591,8 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     showLines,
     toggleZones,
     toggleLines,
+    lineStyle,
+    setLineStyle,
     // derived
     meta,
     deptByAgent,

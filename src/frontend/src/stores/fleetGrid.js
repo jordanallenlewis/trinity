@@ -20,6 +20,7 @@ import {
 import { serverSkewMs } from '@/utils/timestamps'
 import { readPendingQueue } from '@/utils/operatorQueueRead'
 import { http } from '@/utils/boundedHttp'
+import { normalizeOrgPrefs } from '@/utils/gridOrg'
 
 // #3302: how long a complete operator-queue chip map outranks partial reads.
 // Past it a partial read is shown, so an outage that makes every read partial
@@ -204,16 +205,24 @@ export const useFleetGridStore = defineStore('fleetGrid', () => {
   }
 
   // --- org overlay toggles (#305) — owned here since ent#413 ---
-  const orgPrefs = ref({ zones: true, lines: true })
+  const orgPrefs = ref(normalizeOrgPrefs(null))
   {
     const found = _readLocal(ORG_KEY)
     if (found) {
-      orgPrefs.value = { zones: found.value.zones !== false, lines: found.value.lines !== false }
+      orgPrefs.value = normalizeOrgPrefs(found.value)
     }
   }
 
   function setOrgPref(name, on) {
     orgPrefs.value = { ...orgPrefs.value, [name]: !!on }
+    _writeScoped(ORG_KEY, orgPrefs.value)
+    _editedSinceLoad.add(PREF_KEYS.org)
+    prefs.save(PREF_KEYS.org, orgPrefs.value, { origin: 'gesture' })
+  }
+
+  /** Reporting-line style: 'curved' (default) | 'straight' | 'direct'. */
+  function setLineStyle(style) {
+    orgPrefs.value = normalizeOrgPrefs({ ...orgPrefs.value, lineStyle: style })
     _writeScoped(ORG_KEY, orgPrefs.value)
     _editedSinceLoad.add(PREF_KEYS.org)
     prefs.save(PREF_KEYS.org, orgPrefs.value, { origin: 'gesture' })
@@ -277,12 +286,12 @@ export const useFleetGridStore = defineStore('fleetGrid', () => {
 
     const o = recs[PREF_KEYS.org]
     if (o && !_editedSinceLoad.has(PREF_KEYS.org)) {
-      orgPrefs.value = { zones: o.value.zones !== false, lines: o.value.lines !== false }
+      orgPrefs.value = normalizeOrgPrefs(o.value)
       _writeScoped(ORG_KEY, orgPrefs.value)
     } else if (!o && !prefs.hasPending(PREF_KEYS.org)) {
       const found = _readLocal(ORG_KEY)
       if (found) {
-        orgPrefs.value = { zones: found.value.zones !== false, lines: found.value.lines !== false }
+        orgPrefs.value = normalizeOrgPrefs(found.value)
         _writeScoped(ORG_KEY, orgPrefs.value)
         prefs.save(PREF_KEYS.org, orgPrefs.value, { origin: 'reconcile' })
         importedLegacy = importedLegacy || found.legacy
@@ -338,7 +347,7 @@ export const useFleetGridStore = defineStore('fleetGrid', () => {
       _savedRawFromLegacy = false
       layout.value = {}
       widgetPrefs.value = {}
-      orgPrefs.value = { zones: true, lines: true }
+      orgPrefs.value = normalizeOrgPrefs(null)
       _editedSinceLoad.clear()
       layoutSource.value = 'pending'
     },
@@ -869,6 +878,7 @@ export const useFleetGridStore = defineStore('fleetGrid', () => {
     resetWidgets,
     orgPrefs,
     setOrgPref,
+    setLineStyle,
     syncLayout,
     moveTile,
     tidy,
