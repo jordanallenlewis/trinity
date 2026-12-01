@@ -111,6 +111,22 @@ describe('the sign-in page', () => {
     expect(toggle.find('svg').exists()).toBe(true)
     expect(w.text()).not.toMatch(/\u{1F510}/u)
   })
+
+  it('shows the Admin Login panel with an inline lock drawing, not an emoji', async () => {
+    const w = await mountLogin()
+    await w.findAll('button').find((b) => b.text().includes('Admin Login')).trigger('click')
+    await flushPromises()
+    const heading = w.findAll('p').find((p) => p.text() === 'Admin Login')
+    expect(heading).toBeTruthy()
+    const lock = heading.find('svg')
+    expect(lock.exists()).toBe(true)
+    expect(lock.attributes('viewBox')).toBe('0 0 20 20')
+    expect(lock.find('path').exists()).toBe(true)
+    expect(heading.text()).toBe('Admin Login')
+    expect(w.find('#adminIdentifier').exists()).toBe(true)
+    expect(heading.element.parentElement.textContent).not.toMatch(/\p{Extended_Pictographic}/u)
+    expect(w.text()).not.toMatch(/[\u{1F510}\u{1F512}\u{1F513}]/u)
+  })
 })
 
 describe('the page shell', () => {
