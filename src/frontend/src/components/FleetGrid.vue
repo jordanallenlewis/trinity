@@ -60,7 +60,7 @@
             <path
               class="gv-wire-hit"
               :d="e.hit"
-              @click.stop="wirePick.onClick(e, $event)"
+              @click.stop="wirePick.onClick()"
               @pointermove="wirePick.onMove(e, $event)"
               @pointerleave="wirePick.onLeave()"
             ></path>
@@ -1058,8 +1058,10 @@ function onCanvasPointerDown(e) {
   // A press on a reporting line is a click (remove) until it travels: pointer
   // capture now would retarget the click away from the line, so the pan starts
   // only once the pointer has moved.
-  if (e.target.closest('.gv-wire-hit')) {
-    wire.begin(e)
+  const hit = e.target.closest('.gv-wire-hit')
+  if (hit) {
+    const reported = wireLayer.value?.edges?.find((w) => w.id === hit.parentNode?.dataset?.edge)
+    wire.begin(e, wirePick.press(reported, { currentTarget: hit, clientX: e.clientX, clientY: e.clientY }))
     return
   }
   // A press on the canvas is a pan, never the start of a browser drag. If any
@@ -1095,7 +1097,8 @@ const wirePick = createWirePick({
   clearHover: onEdgeLeave,
   remove: removeEdge,
   swallowClick: () => wire.swallowClick(),
-  clickPoint: (ev) => wire.clickPoint(ev),
+  pressedLine: () => wire.pressedLine(),
+  takeClick: () => wire.takeClick(),
 })
 
 // Nothing on the canvas is meant to be dragged by the browser: tiles and

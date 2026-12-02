@@ -79,30 +79,57 @@ describe('createWirePress', () => {
   })
 })
 
-describe('createWirePress click point', () => {
-  it('uses the fractional press point when the click belongs to that press', () => {
+describe('createWirePress pressed line', () => {
+  const up = (o = {}) => ev({ type: 'pointerup', ...o })
+  const L = { id: 'a→m' }
+
+  it('hands back the line the press named, once, after a release', () => {
     const w = createWirePress()
-    w.begin(ev({ clientX: 101.6, clientY: 50.4 }))
-    expect(w.clickPoint({ clientX: 101, clientY: 50 })).toEqual({ x: 101.6, y: 50.4 })
+    w.begin(ev(), L)
+    expect(w.pressedLine()).toBe(L)
+    w.end(up())
+    expect(w.pressedLine()).toBe(L)
+    expect(w.takeClick()).toBe(L)
+    expect(w.takeClick()).toBeNull()
   })
 
-  it('uses the click point when there was no press, or it is another press', () => {
+  it('a press with no line, and a click with no press, name nothing', () => {
     const w = createWirePress()
-    expect(w.clickPoint({ clientX: 101, clientY: 50 })).toEqual({ x: 101, y: 50 })
-    w.begin(ev({ clientX: 300.5, clientY: 50.5 }))
-    expect(w.clickPoint({ clientX: 101, clientY: 50 })).toEqual({ x: 101, y: 50 })
+    expect(w.takeClick()).toBeNull()
+    w.begin(ev())
+    expect(w.pressedLine()).toBeNull()
+    expect(w.takeClick()).toBeNull()
   })
 
-  it('forgets the press point once used, on a pan, and on a new canvas press', () => {
+  it('keeps the line through a move inside the slop', () => {
     const w = createWirePress()
-    w.begin(ev({ clientX: 10.5, clientY: 10.5 }))
-    w.clickPoint({ clientX: 10, clientY: 10 })
-    expect(w.clickPoint({ clientX: 10, clientY: 10 })).toEqual({ x: 10, y: 10 })
-    w.begin(ev({ clientX: 10.5, clientY: 10.5 }))
-    w.reset()
-    expect(w.clickPoint({ clientX: 10, clientY: 10 })).toEqual({ x: 10, y: 10 })
-    w.begin(ev({ clientX: 10.5, clientY: 10.5 }))
-    w.move(ev({ clientX: 10.5 + WIRE_PAN_SLOP + 20, clientY: 10.5 }))
-    expect(w.clickPoint({ clientX: 10, clientY: 10 })).toEqual({ x: 10, y: 10 })
+    w.begin(ev(), L)
+    w.move(ev({ clientX: 101.5 }))
+    expect(w.pressedLine()).toBe(L)
+  })
+
+  const cleared = {
+    'a pan': (w) => w.move(far()),
+    'a reset (the next canvas press)': (w) => w.reset(),
+    'a cancelled touch': (w) => w.end(ev({ type: 'pointercancel', pointerType: 'touch' })),
+    'lost pointer capture': (w) => w.end(ev({ type: 'lostpointercapture' })),
+    'the window losing focus': (w) => w.end(),
+    'a mouse move with no button held': (w) => w.move(ev({ buttons: 0 })),
+  }
+  for (const [name, clear] of Object.entries(cleared)) {
+    it(`${name} clears the pressed line`, () => {
+      const w = createWirePress()
+      w.begin(ev(), L)
+      clear(w)
+      expect(w.pressedLine()).toBeNull()
+      expect(w.takeClick()).toBeNull()
+    })
+  }
+
+  it('another pointer ending leaves the pressed line alone', () => {
+    const w = createWirePress()
+    w.begin(ev(), L)
+    w.end(ev({ pointerId: 2, type: 'pointercancel' }))
+    expect(w.pressedLine()).toBe(L)
   })
 })

@@ -342,4 +342,151 @@ test.describe('grid Arrange: Org chart', () => {
       expect(wrong).toEqual([])
     })
   }
+
+  // The line a press lands on is the line the click removes: it is picked at
+  // the press (a pointer event carries a fractional point), shown in the chip
+  // at once, and kept through a small drift before the release.
+  for (const n of [19, 25]) {
+    test.describe(`a press names its line (${n} reports)`, () => {
+      const boss = 'e2e-pack-boss'
+      const kids = Array.from({ length: n }, (_, i) => `e2e-pack-${String(i).padStart(2, '0')}`)
+      const ids = kids.map((k) => `${k}→${boss}`)
+
+      async function packed(page) {
+        await page.setViewportSize({ width: 3840, height: 2160 })
+        const tags = Object.fromEntries(kids.map((k) => [k, [`reports-to-${boss}`]]))
+        const { writes } = await gotoGridWithStandIns(page, { names: [boss, ...kids], tags })
+        const ownWires = page.locator(`.gv-wire[data-edge$="→${boss}"]`)
+        await orgButton(page).click()
+        await keepSwitch(page).click()
+        await expect(keepSwitch(page)).toHaveAttribute('aria-checked', 'true')
+        await expect(ownWires).toHaveCount(n)
+        await page.locator('.gv-orgtoast .undo').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
+        await page.waitForTimeout(800)
+        return { writes, ownWires }
+      }
+
+      // The middle of a line's longest vertical run, on its own drawn stroke,
+      // when no other line is as near: the exact (fractional) point to press.
+      const strokePoint = (page, id) =>
+        page.evaluate((want) => {
+          const lines = [...document.querySelectorAll('.gv-wire')].map((g) => {
+            const path = g.querySelector('.gv-wire-line')
+            const m = path.getScreenCTM()
+            const nums = path.getAttribute('d').match(/-?[\d.]+/g).map(Number)
+            const pts = []
+            for (let i = 0; i + 1 < nums.length; i += 2) {
+              pts.push([m.a * nums[i] + m.c * nums[i + 1] + m.e, m.b * nums[i] + m.d * nums[i + 1] + m.f])
+            }
+            return { id: g.dataset.edge, pts }
+          })
+          const dist = (pts, x, y) => {
+            let best = Infinity
+            for (let i = 0; i + 1 < pts.length; i++) {
+              const [a, b] = [pts[i], pts[i + 1]]
+              const dx = b[0] - a[0]
+              const dy = b[1] - a[1]
+              const l2 = dx * dx + dy * dy
+              const t = l2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)) : 0
+              best = Math.min(best, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy))
+            }
+            return best
+          }
+          const own = lines.find((l) => l.id === want)
+          let run = null
+          for (let i = 0; i + 1 < own.pts.length; i++) {
+            const [a, b] = [own.pts[i], own.pts[i + 1]]
+            const len = Math.abs(b[1] - a[1])
+            if (Math.abs(a[0] - b[0]) < 1e-6 && len > 0 && (!run || len > run.len)) {
+              run = { len, x: a[0], y: (a[1] + b[1]) / 2 }
+            }
+          }
+          if (!run) return null
+          const ds = lines.map((l) => [l.id, dist(l.pts, run.x, run.y)]).sort((p, q) => p[1] - q[1])
+          return ds[0][0] === want && ds[1][1] - ds[0][1] > 0.25 ? [run.x, run.y] : null
+        }, id)
+
+      const settledPoint = async (page, id) => {
+        let last = await strokePoint(page, id)
+        for (let i = 0; i < 20; i++) {
+          await page.waitForTimeout(150)
+          const now = await strokePoint(page, id)
+          if (now && last && now[0] === last[0] && now[1] === last[1]) return now
+          last = now
+        }
+        return last
+      }
+
+      // A click is only delivered to a line when the release is on the same
+      // press area as the press (otherwise the browser sends it to the layer).
+      const sameArea = (page, a, b) =>
+        page.evaluate(([p, q]) => {
+          const area = (pt) => document.elementFromPoint(pt[0], pt[1])?.closest('.gv-wire-hit') || null
+          return !!area(p) && area(p) === area(q)
+        }, [a, b])
+
+      test(`@smoke a press, a 1.5 px drift and a release remove the line the chip named (${n} reports)`, async ({ page }) => {
+        test.setTimeout(240000)
+        const { writes, ownWires } = await packed(page)
+        const wrong = []
+        let aimed = 0
+        let drifted = 0
+        for (const id of ids) {
+          const spot = await settledPoint(page, id)
+          if (!spot) continue
+          aimed++
+          const report = id.split('→')[0]
+          for (const drift of [1.5, -1.5]) {
+            if (!(await sameArea(page, spot, [spot[0] + drift, spot[1]]))) continue
+            drifted++
+            const before = writes.length
+            await page.mouse.move(spot[0], spot[1])
+            await page.mouse.down()
+            await expect(page.locator('.gv-edgechip')).toContainText(`${report} → ${boss}`)
+            await page.mouse.move(spot[0] + drift, spot[1])
+            await page.mouse.up()
+            await expect.poll(() => writes.length).toBeGreaterThan(before)
+            if (writes[before].name !== report) wrong.push(`${id} drift ${drift} removed ${writes[before].name}`)
+            await page.locator('.gv-orgtoast .undo').click()
+            await expect(ownWires).toHaveCount(n)
+          }
+        }
+        expect(aimed).toBeGreaterThan(n / 2)
+        expect(drifted).toBeGreaterThan(n / 2)
+        expect(wrong).toEqual([])
+      })
+
+      test(`@smoke a pointer resting on a line gets its chip on press, and the click removes that line (${n} reports)`, async ({ page }) => {
+        test.setTimeout(240000)
+        const { writes, ownWires } = await packed(page)
+        const wrong = []
+        let aimed = 0
+        for (const id of ids) {
+          const spot = await settledPoint(page, id)
+          if (!spot) continue
+          aimed++
+          const report = id.split('→')[0]
+          const before = writes.length
+          // The pointer got here without a move over the line (a pan ended on
+          // it, or the line above it was just removed): no chip yet.
+          await page.mouse.move(spot[0], spot[1])
+          await page.evaluate((want) => {
+            document
+              .querySelector(`.gv-wire[data-edge="${want}"] .gv-wire-hit`)
+              .dispatchEvent(new PointerEvent('pointerleave', { bubbles: false }))
+          }, id)
+          await expect(page.locator('.gv-edgechip')).toHaveCount(0)
+          await page.mouse.down()
+          await expect(page.locator('.gv-edgechip')).toContainText(`${report} → ${boss}`)
+          await page.mouse.up()
+          await expect.poll(() => writes.length).toBeGreaterThan(before)
+          if (writes[before].name !== report) wrong.push(`${id} removed ${writes[before].name}`)
+          await page.locator('.gv-orgtoast .undo').click()
+          await expect(ownWires).toHaveCount(n)
+        }
+        expect(aimed).toBeGreaterThan(n / 2)
+        expect(wrong).toEqual([])
+      })
+    })
+  }
 })

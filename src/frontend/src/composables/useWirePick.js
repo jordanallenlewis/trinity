@@ -6,27 +6,36 @@ import { nearestEdgeAt } from '@/utils/gridOrg'
  * different lines. Packed lanes sit closer together than a press stroke is
  * wide, so the path the browser reports can be a neighbour's: the line whose
  * drawn path is nearest the point wins, and the reported path is only the
- * fallback when no routed line is in reach.
+ * fallback when no routed line is in reach. The press picks once, at its own
+ * fractional point (a click's point is a whole pixel), and the click removes
+ * that line: a click with no pressed line removes nothing.
  */
-export function createWirePick({ edges, reach, setHover, clearHover, remove, swallowClick, clickPoint }) {
-  function pick(reported, ev, at = ev) {
+export function createWirePick({ edges, reach, setHover, clearHover, remove, swallowClick, pressedLine, takeClick }) {
+  function pick(reported, ev) {
     const m = ev?.currentTarget?.getScreenCTM?.()?.inverse?.()
     const list = edges()
     if (!m || !list) return reported
     const p = {
-      x: m.a * at.clientX + m.c * at.clientY + m.e,
-      y: m.b * at.clientX + m.d * at.clientY + m.f,
+      x: m.a * ev.clientX + m.c * ev.clientY + m.e,
+      y: m.b * ev.clientX + m.d * ev.clientY + m.f,
     }
     return nearestEdgeAt(list, p, reach) || reported
   }
   return {
     pick,
-    onMove: (reported, ev) => setHover(pick(reported, ev)),
+    /** A press landed on a line: pick it once, name it at once, and return it. */
+    press(reported, ev) {
+      const line = pick(reported, ev)
+      if (line) setHover(line)
+      return line
+    },
+    onMove: (reported, ev) => setHover(pressedLine() || pick(reported, ev)),
     onLeave: () => clearHover(),
-    onClick(reported, ev) {
+    /** The click removes exactly the line the press named, and nothing else. */
+    onClick() {
       if (swallowClick()) return
-      const q = clickPoint ? clickPoint(ev) : ev
-      remove(pick(reported, ev, { clientX: q.x ?? q.clientX, clientY: q.y ?? q.clientY }))
+      const line = takeClick()
+      if (line) remove(line)
     },
   }
 }
