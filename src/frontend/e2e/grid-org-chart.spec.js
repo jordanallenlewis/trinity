@@ -487,6 +487,61 @@ test.describe('grid Arrange: Org chart', () => {
         expect(aimed).toBeGreaterThan(n / 2)
         expect(wrong).toEqual([])
       })
+
+      // A press that is released off its line (but inside the pan slop) is not
+      // a click on that line: its chip must not follow the pointer to others.
+      test(`@smoke a release off the pressed line leaves no stale chip, and a click with another button held removes nothing (${n} reports)`, async ({ page }) => {
+        test.setTimeout(240000)
+        const { writes, ownWires } = await packed(page)
+        const aimable = []
+        for (const id of ids) {
+          const spot = await settledPoint(page, id)
+          if (spot) aimable.push({ id, spot })
+          if (aimable.length === 3) break
+        }
+        expect(aimable.length).toBe(3)
+        const [first, second, third] = aimable
+
+        // A press point on a press area, and a point under 4 px away that is
+        // not on that same area.
+        const pair = await page.evaluate(([x, y]) => {
+          const area = (px, py) => document.elementFromPoint(px, py)?.closest('.gv-wire-hit') || null
+          for (const d of [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6, -7, 7]) {
+            for (const step of [3, -3, 3.5, -3.5, 2, -2]) {
+              const p = [x + d, y]
+              const q = [p[0] + step, y]
+              const a = area(p[0], p[1])
+              if (a && area(q[0], q[1]) !== a) return [p, q]
+            }
+          }
+          return null
+        }, first.spot)
+        expect(pair).not.toBeNull()
+        const [press, off] = pair
+
+        const before = writes.length
+        await page.mouse.move(press[0], press[1])
+        await page.mouse.down()
+        await page.mouse.move(off[0], off[1])
+        await page.mouse.up()
+
+        // Hover another line: the chip names that line, not the pressed one.
+        await page.mouse.move(second.spot[0], second.spot[1])
+        await expect(page.locator('.gv-edgechip')).toContainText(`${second.id.split('→')[0]} → ${boss}`)
+        expect(writes.length).toBe(before)
+
+        // With the middle button held, a left click on another line removes
+        // nothing: the pressed line is not taken by a click that is not its own.
+        await page.mouse.move(third.spot[0], third.spot[1])
+        await page.mouse.down({ button: 'middle' })
+        await page.mouse.down({ button: 'left' })
+        await page.mouse.up({ button: 'left' })
+        await page.mouse.up({ button: 'middle' })
+        await page.waitForTimeout(500)
+        expect(writes.length).toBe(before)
+        await expect(ownWires).toHaveCount(n)
+        await expect(page.locator(`.gv-wire[data-edge="${first.id}"]`)).toHaveCount(1)
+      })
     })
   }
 })

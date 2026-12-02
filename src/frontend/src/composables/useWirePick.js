@@ -31,10 +31,13 @@ export function createWirePick({ edges, reach, setHover, clearHover, remove, swa
     },
     onMove: (reported, ev) => setHover(pressedLine() || pick(reported, ev)),
     onLeave: () => clearHover(),
-    /** The click removes exactly the line the press named, and nothing else. */
-    onClick() {
+    /**
+     * The click removes exactly the line its own press named, and nothing
+     * else: a click that is not that press's click removes nothing.
+     */
+    onClick(ev) {
       if (swallowClick()) return
-      const line = takeClick()
+      const line = takeClick(ev)
       if (line) remove(line)
     },
   }

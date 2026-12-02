@@ -133,3 +133,55 @@ describe('createWirePress pressed line', () => {
     expect(w.pressedLine()).toBe(L)
   })
 })
+
+describe('createWirePress kept line ownership', () => {
+  const up = (o = {}) => ev({ type: 'pointerup', ...o })
+  const L = { id: 'a→m' }
+  const hit = () => {
+    const h = {}
+    h.contains = (t) => t === h
+    return h
+  }
+
+  it('a release off the hit element drops the line at once', () => {
+    const w = createWirePress()
+    const h = hit()
+    w.begin(ev(), L, h)
+    w.end(up({ target: {} }))
+    expect(w.pressedLine()).toBeNull()
+  })
+
+  it('a release on the hit element keeps the line', () => {
+    const w = createWirePress()
+    const h = hit()
+    w.begin(ev(), L, h)
+    w.end(up({ target: h }))
+    expect(w.pressedLine()).toBe(L)
+  })
+
+  it('takeClick gives the line only to its own click, and drops it otherwise', () => {
+    const h = hit()
+    const own = { pointerId: 1, button: 0, currentTarget: h }
+    const cases = [{ ...own, pointerId: 2 }, { ...own, button: 2 }, { ...own, currentTarget: hit() }]
+    for (const c of cases) {
+      const w = createWirePress()
+      w.begin(ev(), L, h)
+      w.end(up({ target: h }))
+      expect(w.takeClick(c)).toBeNull()
+      expect(w.takeClick(own)).toBeNull()
+    }
+    const w = createWirePress()
+    w.begin(ev(), L, h)
+    w.end(up({ target: h }))
+    expect(w.takeClick(own)).toBe(L)
+  })
+
+  it('reset drops a kept line', () => {
+    const w = createWirePress()
+    const h = hit()
+    w.begin(ev(), L, h)
+    w.end(up({ target: h }))
+    w.reset()
+    expect(w.takeClick({ pointerId: 1, button: 0, currentTarget: h })).toBeNull()
+  })
+})

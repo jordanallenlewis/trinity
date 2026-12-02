@@ -60,7 +60,7 @@
             <path
               class="gv-wire-hit"
               :d="e.hit"
-              @click.stop="wirePick.onClick()"
+              @click.stop="wirePick.onClick($event)"
               @pointermove="wirePick.onMove(e, $event)"
               @pointerleave="wirePick.onLeave()"
             ></path>
@@ -1031,6 +1031,9 @@ let panLastX = 0
 let panLastY = 0
 
 function onCanvasPointerDown(e) {
+  // Any press, of any button or pointer, ends the claim an earlier press left on
+  // a line: a click removes a line only through its own press.
+  wire.reset()
   // The Tiles control is chrome, not canvas. Without this bail the pointerdown
   // starts a pan and `setPointerCapture` retargets the resulting click at the
   // canvas, so the button's own @click never fires and the menu cannot be
@@ -1054,14 +1057,13 @@ function onCanvasPointerDown(e) {
   if (e.button > 0) return
   // A second touch during a tile drag must not start a pan (multi-touch).
   if (isPanning.value || draggingName.value) return
-  wire.reset()
   // A press on a reporting line is a click (remove) until it travels: pointer
   // capture now would retarget the click away from the line, so the pan starts
   // only once the pointer has moved.
   const hit = e.target.closest('.gv-wire-hit')
   if (hit) {
     const reported = wireLayer.value?.edges?.find((w) => w.id === hit.parentNode?.dataset?.edge)
-    wire.begin(e, wirePick.press(reported, { currentTarget: hit, clientX: e.clientX, clientY: e.clientY }))
+    wire.begin(e, wirePick.press(reported, { currentTarget: hit, clientX: e.clientX, clientY: e.clientY }), hit)
     return
   }
   // A press on the canvas is a pan, never the start of a browser drag. If any
@@ -1098,7 +1100,7 @@ const wirePick = createWirePick({
   remove: removeEdge,
   swallowClick: () => wire.swallowClick(),
   pressedLine: () => wire.pressedLine(),
-  takeClick: () => wire.takeClick(),
+  takeClick: (ev) => wire.takeClick(ev),
 })
 
 // Nothing on the canvas is meant to be dragged by the browser: tiles and
