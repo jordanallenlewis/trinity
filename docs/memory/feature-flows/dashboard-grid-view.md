@@ -740,12 +740,18 @@ A report sits one row under its first manager and the manager is centred over
 its reports; trees stand side by side; leaf reports wrap after six; agents with
 no line fill rows of eight under the trees. A loop is broken at its busiest
 member and a missing manager makes the report a root. The chart is at most
-`COORD_LIMIT + 1` columns wide, so no saved cell is moved by a reload: a tree
-that would pass the last column starts a new band of rows below, trees are never
-split, and a manager whose reports are wider than the chart flows them onto
-further rows. Rows are not wrapped: a reporting chain deeper than about
-`COORD_LIMIT` (60) levels would put its lowest tiles past the last row, and a
-reload would move them. With `orgLayout` on and the style Straight, `routeOrgEdges` draws
+`COORD_LIMIT + 1` columns wide, which keeps every cell inside the column range
+the loader accepts; a tree that would pass the last column starts a new band of
+rows below, trees are never split, and a manager whose reports are wider than
+the chart flows them onto further rows. The column bound says nothing about
+height. Rows are not wrapped, and the chart is as tall as the band heights
+added up (each band is as tall as its tallest tree; a tree's height counts its
+reporting chain, a team wrapped under a chain, and leaf reports six to a row),
+plus one empty row between bands, plus one empty row and the loner rows (eight
+to a row). The chart must stay within rows 0..`COORD_LIMIT` (60): past it, a
+reload moves the lowest tiles. A single level with enough direct reports, or
+enough loners, already passes it.
+With `orgLayout` on and the style Straight, `routeOrgEdges` draws
 every line inside a lattice gap: horizontal runs in a row gap, vertical runs in
 a column gap, and only the two end stubs touch a tile (the report's top centre
 and the manager's bottom centre). Lines that share a channel get separate
