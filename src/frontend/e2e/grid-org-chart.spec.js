@@ -235,7 +235,7 @@ test.describe('grid Arrange: Org chart', () => {
   })
 
   for (const n of [13, 19, 25]) {
-    test(`a click on a line removes that line, not its neighbour (${n} reports)`, async ({ page }) => {
+    test(`@smoke hovering a line names it and a click removes that line, not its neighbour (${n} reports)`, async ({ page }) => {
       test.setTimeout(180000)
       // A wide screen keeps the lanes far enough apart on screen to aim at one.
       await page.setViewportSize({ width: 3840, height: 2160 })
