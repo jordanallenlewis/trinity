@@ -89,27 +89,41 @@ edits:
     marker: "function abandonTileDrag() {"
     marker: "function onWindowBlur() {"
     marker: "const PINCH_GAIN = 6"
-    marker: "function onWireClick(edge, ev) {"
+    marker: "const wirePick = createWirePick({"
     marker: "Reporting line (report → manager)"
     marker: "Line style"
     marker: "Arrange: Org chart"
-    removes: 44
-    adds: 409
-    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below. The same file also carries the fork's grid org-line changes (arrows point report to manager, a top and a bottom connect port); those stay when the pan fix is dropped. Also the Org chart arrange button and Keep arranged switch (Straight uses the gap router while the board is org-arranged). Also the fork's drag reliability fixes (a cancelled tile drag, window blur, wheel and pinch zoom, pan after a mid-pan zoom, pan from a reporting line); they go with grid-drag-reliability.spec.js. Also a lost release ends a line press and a tile drag, the top port's hit-area trim, and the always-mounted live region for the keyboard connect hint.
+    removes: 45
+    adds: 405
+    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below. The same file also carries the fork's grid org-line changes (arrows point report to manager, a top and a bottom connect port); those stay when the pan fix is dropped. Also the Org chart arrange button and Keep arranged switch (Straight uses the gap router while the board is org-arranged). Also the fork's drag reliability fixes (a cancelled tile drag, window blur, wheel and pinch zoom, pan after a mid-pan zoom, pan from a reporting line); they go with grid-drag-reliability.spec.js. Also a lost release ends a line press and a tile drag, the top port's hit-area trim, the always-mounted live region for the keyboard connect hint, and one pick of the line under the pointer for the hover chip and the click.
 
   - path: src/frontend/src/composables/useWirePress.js
     kind: fork
     marker: "export function createWirePress"
     removes: 0
-    adds: 54
+    adds: 70
     reason: The pending press on a reporting line (click, or pan once it travels), kept apart from FleetGrid.vue so its clear paths have a unit test.
 
   - path: src/frontend/tests/unit/useWirePress.spec.js
     kind: fork
     marker: "createWirePress"
     removes: 0
-    adds: 80
-    reason: Unit tests for the pending line press (every way it ends without a click).
+    adds: 108
+    reason: Unit tests for the pending line press (every way it ends without a click, and the point a click is picked at).
+
+  - path: src/frontend/src/composables/useWirePick.js
+    kind: fork
+    marker: "export function createWirePick"
+    removes: 0
+    adds: 32
+    reason: Which reporting line is under the pointer, for the hover chip and the click that removes it, so both name the same line.
+
+  - path: src/frontend/tests/unit/useWirePick.spec.js
+    kind: fork
+    marker: "createWirePick"
+    removes: 0
+    adds: 83
+    reason: Unit tests for the line pick (hover and click agree, packed lanes, the press point).
 
   - path: src/frontend/src/composables/useOrgOverlay.js
     kind: fork
@@ -119,8 +133,8 @@ edits:
     marker: "async function commitConnect"
     marker: "const lineStyle = computed"
     marker: "function arrangeOrgNow() {"
-    removes: 51
-    adds: 302
+    removes: 52
+    adds: 303
     reason: The reporting-line drag and the department block move end on pointercancel, window blur and Escape, ignore a second pointer and a non-primary button (grid-drag-reliability.spec.js). Grid reporting lines point report to manager; both connect ports share one write path and a keyboard route; the line style preference feeds the wire and draft geometry. Arrange: Org chart and Keep arranged, with one Undo for layout, style and switch. A mouse move with no button held cancels a connect draft or a block move; a connect resolves at the release point; a block move turns Keep arranged off.
 
   - path: src/frontend/e2e/grid-drag-reliability.spec.js
@@ -144,7 +158,7 @@ edits:
     marker: "export function arrangeOrgChart"
     marker: "export function routeOrgEdges"
     removes: 29
-    adds: 703
+    adds: 708
     reason: Grid reporting-line geometry: the wire and draft run report to manager with the head on the manager; helpers say which end is the manager for each port; edgePath draws curved, straight (shared trunk) or direct lines and normalizeOrgPrefs reads the saved style. The org chart arrange (kept inside the lattice limit) and the gap router (lanes kept clear of the avatar and ports).
 
   - path: src/frontend/tests/unit/gridOrg.spec.js
@@ -172,7 +186,7 @@ edits:
     kind: fork
     marker: "Arrange: Org chart. Stand-in agents"
     removes: 0
-    adds: 337
+    adds: 345
     reason: End-to-end test for Arrange: Org chart (rows, Straight, Undo, Keep arranged, keyboard, 390 px, a department block move with Keep arranged on, a click on packed lines, the toast live region). It lists with the other fork-added grid specs.
 
   - path: src/frontend/tests/unit/gridOrgRoute.spec.js
@@ -215,7 +229,7 @@ edits:
     marker: "arrow is drawn report"
     marker: "Line style."
     removes: 3
-    adds: 48
+    adds: 54
     reason: Grid feature flow describes the arrow direction and both ports.
 
   - path: src/frontend/src/components/InfoTile.vue
