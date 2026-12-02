@@ -46,6 +46,18 @@ describe('createWirePick', () => {
     expect(state.hover).toBe(B)
   })
 
+  it('picks at the press point, not the floored click point', () => {
+    const state = { removed: [] }
+    const pick = createWirePick({
+      edges: () => EDGES, reach: 7, setHover() {}, clearHover() {},
+      remove: (e) => state.removed.push(e), swallowClick: () => false,
+      clickPoint: () => ({ x: 101.2, y: 50 }),
+    })
+    // The click point alone is nearer A; the press landed nearer B.
+    pick.onClick(A, at(100.9))
+    expect(state.removed).toEqual([B])
+  })
+
   it('falls back to the reported line when nothing is in reach', () => {
     const { pick, state } = setup()
     pick.onClick(A, at(300))

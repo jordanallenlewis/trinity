@@ -1095,6 +1095,7 @@ const wirePick = createWirePick({
   clearHover: onEdgeLeave,
   remove: removeEdge,
   swallowClick: () => wire.swallowClick(),
+  clickPoint: (ev) => wire.clickPoint(ev),
 })
 
 // Nothing on the canvas is meant to be dragged by the browser: tiles and

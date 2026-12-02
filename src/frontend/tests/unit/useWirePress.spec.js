@@ -78,3 +78,31 @@ describe('createWirePress', () => {
     expect(w.pending()).toBe(true)
   })
 })
+
+describe('createWirePress click point', () => {
+  it('uses the fractional press point when the click belongs to that press', () => {
+    const w = createWirePress()
+    w.begin(ev({ clientX: 101.6, clientY: 50.4 }))
+    expect(w.clickPoint({ clientX: 101, clientY: 50 })).toEqual({ x: 101.6, y: 50.4 })
+  })
+
+  it('uses the click point when there was no press, or it is another press', () => {
+    const w = createWirePress()
+    expect(w.clickPoint({ clientX: 101, clientY: 50 })).toEqual({ x: 101, y: 50 })
+    w.begin(ev({ clientX: 300.5, clientY: 50.5 }))
+    expect(w.clickPoint({ clientX: 101, clientY: 50 })).toEqual({ x: 101, y: 50 })
+  })
+
+  it('forgets the press point once used, on a pan, and on a new canvas press', () => {
+    const w = createWirePress()
+    w.begin(ev({ clientX: 10.5, clientY: 10.5 }))
+    w.clickPoint({ clientX: 10, clientY: 10 })
+    expect(w.clickPoint({ clientX: 10, clientY: 10 })).toEqual({ x: 10, y: 10 })
+    w.begin(ev({ clientX: 10.5, clientY: 10.5 }))
+    w.reset()
+    expect(w.clickPoint({ clientX: 10, clientY: 10 })).toEqual({ x: 10, y: 10 })
+    w.begin(ev({ clientX: 10.5, clientY: 10.5 }))
+    w.move(ev({ clientX: 10.5 + WIRE_PAN_SLOP + 20, clientY: 10.5 }))
+    expect(w.clickPoint({ clientX: 10, clientY: 10 })).toEqual({ x: 10, y: 10 })
+  })
+})

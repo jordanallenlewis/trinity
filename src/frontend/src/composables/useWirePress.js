@@ -10,6 +10,7 @@ export const WIRE_PAN_SLOP = 4
 export function createWirePress(slop = WIRE_PAN_SLOP) {
   let press = null
   let panned = false
+  let down = null // where the last press on a line landed, fractional
 
   return {
     /** Is a line press waiting to become a click or a pan? */
@@ -17,10 +18,12 @@ export function createWirePress(slop = WIRE_PAN_SLOP) {
     /** Any canvas press: forget that the last one turned into a pan. */
     reset() {
       panned = false
+      down = null
     },
     /** The press landed on a line. */
     begin(e) {
       press = { id: e.pointerId, x: e.clientX, y: e.clientY }
+      down = { x: e.clientX, y: e.clientY }
     },
     /**
      * A pointer move. Returns the pan origin once the press has travelled past
@@ -32,6 +35,7 @@ export function createWirePress(slop = WIRE_PAN_SLOP) {
         if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < slop) return null
         const origin = { pointerId: e.pointerId, clientX: press.x, clientY: press.y }
         press = null
+        down = null
         panned = true
         return origin
       }
@@ -43,6 +47,18 @@ export function createWirePress(slop = WIRE_PAN_SLOP) {
      */
     end(e) {
       if (!e || e.pointerId === press?.id) press = null
+    },
+    /**
+     * The point to pick the line at for a click: where its press landed (a
+     * pointer event carries fractional coordinates; a click's are whole
+     * pixels), when the click belongs to that press (within a pixel of it),
+     * otherwise the click's own point.
+     */
+    clickPoint(e) {
+      const d = down
+      down = null
+      if (d && Math.abs(e.clientX - d.x) < 1 && Math.abs(e.clientY - d.y) < 1) return d
+      return { x: e.clientX, y: e.clientY }
     },
     /** The line's own click: true when it is the tail of a pan and must be ignored. */
     swallowClick() {

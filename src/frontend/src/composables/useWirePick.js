@@ -8,14 +8,14 @@ import { nearestEdgeAt } from '@/utils/gridOrg'
  * drawn path is nearest the point wins, and the reported path is only the
  * fallback when no routed line is in reach.
  */
-export function createWirePick({ edges, reach, setHover, clearHover, remove, swallowClick }) {
-  function pick(reported, ev) {
+export function createWirePick({ edges, reach, setHover, clearHover, remove, swallowClick, clickPoint }) {
+  function pick(reported, ev, at = ev) {
     const m = ev?.currentTarget?.getScreenCTM?.()?.inverse?.()
     const list = edges()
     if (!m || !list) return reported
     const p = {
-      x: m.a * ev.clientX + m.c * ev.clientY + m.e,
-      y: m.b * ev.clientX + m.d * ev.clientY + m.f,
+      x: m.a * at.clientX + m.c * at.clientY + m.e,
+      y: m.b * at.clientX + m.d * at.clientY + m.f,
     }
     return nearestEdgeAt(list, p, reach) || reported
   }
@@ -25,7 +25,8 @@ export function createWirePick({ edges, reach, setHover, clearHover, remove, swa
     onLeave: () => clearHover(),
     onClick(reported, ev) {
       if (swallowClick()) return
-      remove(pick(reported, ev))
+      const q = clickPoint ? clickPoint(ev) : ev
+      remove(pick(reported, ev, { clientX: q.x ?? q.clientX, clientY: q.y ?? q.clientY }))
     },
   }
 }
