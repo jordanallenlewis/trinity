@@ -94,36 +94,43 @@ edits:
     marker: "Line style"
     marker: "Arrange: Org chart"
     removes: 45
-    adds: 408
-    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below. The same file also carries the fork's grid org-line changes (arrows point report to manager, a top and a bottom connect port); those stay when the pan fix is dropped. Also the Org chart arrange button and Keep arranged switch (Straight uses the gap router while the board is org-arranged). Also the fork's drag reliability fixes (a cancelled tile drag, window blur, wheel and pinch zoom, pan after a mid-pan zoom, pan from a reporting line); they go with grid-drag-reliability.spec.js. Also a lost release ends a line press and a tile drag, the top port's hit-area trim, the always-mounted live region for the keyboard connect hint, and one pick of the line under the pointer for the hover chip, made at the press and kept for the click.
+    adds: 410
+    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below. The same file also carries the fork's grid org-line changes (arrows point report to manager, a top and a bottom connect port); those stay when the pan fix is dropped. Also the Org chart arrange button and Keep arranged switch (Straight uses the gap router while the board is org-arranged). Also the fork's drag reliability fixes (a cancelled tile drag, window blur, wheel and pinch zoom, pan after a mid-pan zoom, pan from a reporting line); they go with grid-drag-reliability.spec.js. Also a lost release ends a line press and a tile drag, the top port's hit-area trim, the always-mounted live region for the keyboard connect hint, and one pick of the line under the pointer for the hover chip, made at the press and kept for the click, which removes a line only for its own press (a pointerdown of any button drops a kept line).
 
   - path: src/frontend/src/composables/useWirePress.js
     kind: fork
     marker: "export function createWirePress"
     removes: 0
-    adds: 76
+    adds: 91
     reason: The pending press on a reporting line (click, or pan once it travels), kept apart from FleetGrid.vue so its clear paths have a unit test.
 
   - path: src/frontend/tests/unit/useWirePress.spec.js
     kind: fork
     marker: "createWirePress"
     removes: 0
-    adds: 135
+    adds: 187
     reason: Unit tests for the pending line press (every way it ends without a click, and the point a click is picked at).
 
   - path: src/frontend/src/composables/useWirePick.js
     kind: fork
     marker: "export function createWirePick"
     removes: 0
-    adds: 41
+    adds: 44
     reason: Which reporting line is under the pointer, for the hover chip and the click that removes it, so both name the same line.
 
   - path: src/frontend/tests/unit/useWirePick.spec.js
     kind: fork
     marker: "createWirePick"
     removes: 0
-    adds: 123
+    adds: 188
     reason: Unit tests for the line pick (hover and click agree, packed lanes, the press point).
+
+  - path: src/frontend/tests/unit/gridWirePointerDown.spec.js
+    kind: fork
+    marker: "the canvas pointerdown"
+    removes: 0
+    adds: 34
+    reason: Pins that every canvas pointerdown, of any button, drops a line kept from an earlier press before its early returns.
 
   - path: src/frontend/src/composables/useOrgOverlay.js
     kind: fork
@@ -186,7 +193,7 @@ edits:
     kind: fork
     marker: "Arrange: Org chart. Stand-in agents"
     removes: 0
-    adds: 492
+    adds: 547
     reason: End-to-end test for Arrange: Org chart (rows, Straight, Undo, Keep arranged, keyboard, 390 px, a department block move with Keep arranged on, a click on packed lines, the toast live region). It lists with the other fork-added grid specs.
 
   - path: src/frontend/tests/unit/gridOrgRoute.spec.js
