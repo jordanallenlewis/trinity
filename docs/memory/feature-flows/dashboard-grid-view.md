@@ -746,9 +746,12 @@ rows below, trees are never split, and a manager whose reports are wider than
 the chart flows them onto further rows. The column bound says nothing about
 height. Rows are not wrapped, and the chart is as tall as the band heights
 added up (each band is as tall as its tallest tree; a tree's height counts its
-reporting chain, a team wrapped under a chain, and leaf reports six to a row),
-plus one empty row between bands, plus one empty row and the loner rows (eight
-to a row). The chart must stay within rows 0..`COORD_LIMIT` (60): past it, a
+reporting chain, a team wrapped under a chain, and leaf reports six to a row;
+inside a tree, when a manager's reports flow onto further rows, one empty row
+separates the rows they flow into), plus one empty row between bands, plus the
+loner rows (eight to a row) under one empty row, which is there only when the
+chart has a tree above them (a fleet with no reporting line at all starts its
+loners at row 0). The chart must stay within rows 0..`COORD_LIMIT` (60): past it, a
 reload moves the lowest tiles. A single level with enough direct reports, or
 enough loners, already passes it.
 With `orgLayout` on and the style Straight, `routeOrgEdges` draws

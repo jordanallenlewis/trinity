@@ -608,11 +608,14 @@ export const ORG_FANOUT_ROW = 6
  * starts a further band of rows below, with one empty row between bands. The
  * chart's height is the sum of the band heights (each band as tall as its
  * tallest tree; a tree's height counts its reporting chain, a team wrapped
- * under a chain, and leaf reports ORG_FANOUT_ROW to a row), plus the empty rows
- * between bands, plus one empty row and the loner rows (ORG_LONER_ROW to a
- * row). It must stay within rows 0..COORD_LIMIT, or a reload moves the lowest
- * tiles; a single level with enough direct reports or loners already passes
- * that.
+ * under a chain, and leaf reports ORG_FANOUT_ROW to a row; inside a tree, when
+ * a manager's reports flow onto further rows, one empty row separates the rows
+ * they flow into), plus the empty rows between bands, plus the loner rows
+ * (ORG_LONER_ROW to a row) under one empty row, which is there only when the
+ * chart has a tree above them (a fleet with no reporting line at all starts
+ * its loners at row 0). It must stay within rows 0..COORD_LIMIT, or a reload
+ * moves the lowest tiles; a single level with enough direct reports or loners
+ * already passes that.
  */
 export const ORG_CHART_COLS = COORD_LIMIT + 1
 /** Loners (no manager, no reports) fill rows of at most this many. */
