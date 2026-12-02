@@ -142,7 +142,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     hoverEdge.value = e
   }
   function onEdgeLeave(e) {
-    if (hoverEdge.value && hoverEdge.value.id === e.id) hoverEdge.value = null
+    if (!e || (hoverEdge.value && hoverEdge.value.id === e.id)) hoverEdge.value = null
   }
   function edgeClass(e) {
     if (hoverEdge.value && hoverEdge.value.id === e.id) return 'hot'

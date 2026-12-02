@@ -60,9 +60,9 @@
             <path
               class="gv-wire-hit"
               :d="e.hit"
-              @click.stop="onWireClick(e, $event)"
-              @pointerenter="onEdgeEnter(e)"
-              @pointerleave="onEdgeLeave(e)"
+              @click.stop="wirePick.onClick(e, $event)"
+              @pointermove="wirePick.onMove(e, $event)"
+              @pointerleave="wirePick.onLeave()"
             ></path>
             <path class="gv-wire-line" :d="e.d"></path>
             <path class="gv-wire-ah" :d="e.ah"></path>
@@ -433,7 +433,8 @@ import {
   widgetById,
   widgetIdFromKey,
 } from '@/utils/gridWidgets'
-import { zoneAt, nearestEdgeAt } from '@/utils/gridOrg'
+import { zoneAt } from '@/utils/gridOrg'
+import { createWirePick } from '@/composables/useWirePick'
 import { createWirePress } from '@/composables/useWirePress'
 import { useOrgOverlay } from '@/composables/useOrgOverlay'
 
@@ -1086,22 +1087,15 @@ const wire = createWirePress()
 // belongs to it.
 const WIRE_REACH = 7
 
-// Packed lanes sit closer together than the press stroke is wide, so the path
-// the browser reports can be a neighbour's: act on the line nearest the point.
-function wireUnderPointer(edge, ev) {
-  const m = ev?.currentTarget?.getScreenCTM?.()?.inverse?.()
-  if (!m || !wireLayer.value) return edge
-  const p = {
-    x: m.a * ev.clientX + m.c * ev.clientY + m.e,
-    y: m.b * ev.clientX + m.d * ev.clientY + m.f,
-  }
-  return nearestEdgeAt(wireLayer.value.edges, p, WIRE_REACH) || edge
-}
-
-function onWireClick(edge, ev) {
-  if (wire.swallowClick()) return
-  removeEdge(wireUnderPointer(edge, ev))
-}
+// One pick for the hover chip and the click, so they name the same line.
+const wirePick = createWirePick({
+  edges: () => wireLayer.value?.edges,
+  reach: WIRE_REACH,
+  setHover: onEdgeEnter,
+  clearHover: onEdgeLeave,
+  remove: removeEdge,
+  swallowClick: () => wire.swallowClick(),
+})
 
 // Nothing on the canvas is meant to be dragged by the browser: tiles and
 // zones move through their own pointer handlers. Images and links inside a

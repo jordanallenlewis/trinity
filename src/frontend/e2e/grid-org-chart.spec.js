@@ -313,6 +313,7 @@ test.describe('grid Arrange: Org chart', () => {
       const ids = kids.map((k) => `${k}→${boss}`)
       const wrong = []
       const unaimable = []
+      const chipWrong = []
       for (const id of ids) {
         const spot = await settled(id)
         if (!spot) {
@@ -321,6 +322,12 @@ test.describe('grid Arrange: Org chart', () => {
         }
         const [x, y] = spot
         const before = writes.length
+        // The chip names the line under the pointer before it is clicked.
+        await page.mouse.move(x, y)
+        const chip = `${id.split('→')[0]} → ${boss}`
+        await expect(page.locator('.gv-edgechip')).toContainText(chip, { timeout: 3000 }).catch(async () => {
+          chipWrong.push(`${id} chip said ${await page.locator('.gv-edgechip').allTextContents()}`)
+        })
         await page.mouse.click(x, y)
         await expect.poll(() => writes.length).toBeGreaterThan(before)
         const report = id.split('→')[0]
@@ -331,6 +338,7 @@ test.describe('grid Arrange: Org chart', () => {
       // Only the first row (one shared bus, no lane of its own) has no pixel of its own.
       expect(unaimable.length).toBeLessThanOrEqual(6)
       expect(unaimable.length).toBeLessThan(n)
+      expect(chipWrong).toEqual([])
       expect(wrong).toEqual([])
     })
   }
