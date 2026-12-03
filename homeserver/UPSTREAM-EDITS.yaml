@@ -86,9 +86,70 @@ edits:
     marker: '@dragstart="onCanvasDragStart"'
     marker: "if (sel && !sel.isCollapsed) sel.removeAllRanges()"
     marker: "if (el?.closest('input, textarea, [contenteditable=\"true\"]')) return"
+    marker: "function abandonTileDrag() {"
+    marker: "function onWindowBlur() {"
+    marker: "const PINCH_GAIN = 6"
+    marker: "const wirePick = createWirePick({"
+    marker: "Reporting line (report → manager)"
+    marker: "Line style"
+    marker: "Arrange: Org chart"
+    removes: 45
+    adds: 410
+    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below. The same file also carries the fork's grid org-line changes (arrows point report to manager, a top and a bottom connect port); those stay when the pan fix is dropped. Also the Org chart arrange button and Keep arranged switch (Straight uses the gap router while the board is org-arranged). Also the fork's drag reliability fixes (a cancelled tile drag, window blur, wheel and pinch zoom, pan after a mid-pan zoom, pan from a reporting line); they go with grid-drag-reliability.spec.js. Also a lost release ends a line press and a tile drag, the top port's hit-area trim, the always-mounted live region for the keyboard connect hint, and one pick of the line under the pointer for the hover chip, made at the press and kept for the click, which removes a line only for its own press (a pointerdown of any button drops a kept line).
+
+  - path: src/frontend/src/composables/useWirePress.js
+    kind: fork
+    marker: "export function createWirePress"
     removes: 0
-    adds: 21
-    reason: Grid pan fix from upstream PR 4669, carried until an upstream release includes it. Goes with the e2e spec below.
+    adds: 91
+    reason: The pending press on a reporting line (click, or pan once it travels), kept apart from FleetGrid.vue so its clear paths have a unit test.
+
+  - path: src/frontend/tests/unit/useWirePress.spec.js
+    kind: fork
+    marker: "createWirePress"
+    removes: 0
+    adds: 187
+    reason: Unit tests for the pending line press (every way it ends without a click, and the point a click is picked at).
+
+  - path: src/frontend/src/composables/useWirePick.js
+    kind: fork
+    marker: "export function createWirePick"
+    removes: 0
+    adds: 44
+    reason: Which reporting line is under the pointer, for the hover chip and the click that removes it, so both name the same line.
+
+  - path: src/frontend/tests/unit/useWirePick.spec.js
+    kind: fork
+    marker: "createWirePick"
+    removes: 0
+    adds: 188
+    reason: Unit tests for the line pick (hover and click agree, packed lanes, the press point).
+
+  - path: src/frontend/tests/unit/gridWirePointerDown.spec.js
+    kind: fork
+    marker: "the canvas pointerdown"
+    removes: 0
+    adds: 34
+    reason: Pins that every canvas pointerdown, of any button, drops a line kept from an earlier press before its early returns.
+
+  - path: src/frontend/src/composables/useOrgOverlay.js
+    kind: fork
+    marker: "function _bindGesture({ pointerId, move, up, cancel }) {"
+    marker: "function cancelConnect() {"
+    marker: "function cancelZoneDrag() {"
+    marker: "async function commitConnect"
+    marker: "const lineStyle = computed"
+    marker: "function arrangeOrgNow() {"
+    removes: 52
+    adds: 303
+    reason: The reporting-line drag and the department block move end on pointercancel, window blur and Escape, ignore a second pointer and a non-primary button (grid-drag-reliability.spec.js). Grid reporting lines point report to manager; both connect ports share one write path and a keyboard route; the line style preference feeds the wire and draft geometry. Arrange: Org chart and Keep arranged, with one Undo for layout, style and switch. A mouse move with no button held cancels a connect draft or a block move; a connect resolves at the release point; a block move turns Keep arranged off.
+
+  - path: src/frontend/e2e/grid-drag-reliability.spec.js
+    kind: fork
+    marker: "Grid drag gestures must always end cleanly."
+    removes: 0
+    adds: 862
+    reason: The end-to-end tests for the grid drag reliability fixes (FleetGrid.vue and useOrgOverlay.js above).
 
   - path: src/frontend/e2e/grid-pan-native-drag.spec.js
     kind: carried
@@ -96,6 +157,116 @@ edits:
     removes: 0
     adds: 106
     reason: The end-to-end test that comes with the grid pan fix (FleetGrid.vue above). It goes when the fix does.
+
+  - path: src/frontend/src/utils/gridOrg.js
+    kind: fork
+    marker: "export function resolveConnect"
+    marker: "export function edgePath"
+    marker: "export function arrangeOrgChart"
+    marker: "export function routeOrgEdges"
+    removes: 29
+    adds: 711
+    reason: Grid reporting-line geometry: the wire and draft run report to manager with the head on the manager; helpers say which end is the manager for each port; edgePath draws curved, straight (shared trunk) or direct lines and normalizeOrgPrefs reads the saved style. The org chart arrange (kept inside the lattice limit) and the gap router (lanes kept clear of the avatar and ports).
+
+  - path: src/frontend/tests/unit/gridOrg.spec.js
+    kind: fork
+    marker: "resolveConnect (which end is the manager)"
+    removes: 3
+    adds: 78
+    reason: Unit tests for the report to manager direction, the head position and the two ports.
+
+  - path: src/frontend/tests/unit/gridOrgChart.spec.js
+    kind: fork
+    marker: "arrangeOrgChart"
+    removes: 0
+    adds: 248
+    reason: Unit and property tests for the org chart arrange (Arrange: Org chart).
+
+  - path: src/frontend/tests/unit/gridOrgChartStore.spec.js
+    kind: fork
+    marker: "Arrange: Org chart, store + overlay contract"
+    removes: 0
+    adds: 212
+    reason: Unit tests for the org chart prefs, the one-step Undo, Keep arranged and the classic arranges clearing them.
+
+  - path: src/frontend/e2e/grid-org-chart.spec.js
+    kind: fork
+    marker: "Arrange: Org chart. Stand-in agents"
+    removes: 0
+    adds: 547
+    reason: End-to-end test for Arrange: Org chart (rows, Straight, Undo, Keep arranged, keyboard, 390 px, a department block move with Keep arranged on, a click on packed lines, the toast live region). It lists with the other fork-added grid specs.
+
+  - path: src/frontend/tests/unit/gridOrgRoute.spec.js
+    kind: fork
+    marker: "routeOrgEdges"
+    removes: 0
+    adds: 218
+    reason: Unit and property tests for the org layout line router (no line crosses a tile) and for the nearest-line pick on a click.
+
+  - path: src/frontend/tests/unit/helpers/orgFleets.js
+    kind: fork
+    marker: "randomFleet"
+    removes: 0
+    adds: 40
+    reason: Seeded random fleets shared by the org chart and router tests.
+
+  - path: src/frontend/e2e/grid-org-overlay.spec.js
+    kind: fork
+    marker: "report→manager arrows"
+    removes: 1
+    adds: 1
+    reason: Header comment now says report to manager.
+
+  - path: src/frontend/e2e/grid-org-direction.spec.js
+    kind: fork
+    marker: "Grid reporting lines point report -> manager"
+    removes: 0
+    adds: 216
+    reason: End-to-end test for the arrow direction, the legend and both connect ports. It lists with the other fork-added grid spec.
+
+  - path: docs/memory/requirements/core-agent.md
+    kind: fork
+    marker: "report→manager arrows (the head sits on the manager"
+    removes: 2
+    adds: 2
+    reason: Grid org overlay requirement now describes the report to manager arrows and both ports.
+
+  - path: docs/memory/feature-flows/dashboard-grid-view.md
+    kind: fork
+    marker: "arrow is drawn report"
+    marker: "Line style."
+    removes: 3
+    adds: 57
+    reason: Grid feature flow describes the arrow direction and both ports.
+
+  - path: src/frontend/src/components/InfoTile.vue
+    kind: fork
+    marker: "connect ports for reporting lines"
+    removes: 2
+    adds: 2
+    reason: Comment on the info tile now names where the connect ports live.
+
+  - path: src/frontend/tests/unit/orgOverlayConnect.spec.js
+    kind: fork
+    marker: "keyboard connect (same write as the pointer drag)"
+    removes: 0
+    adds: 89
+    reason: Unit tests for the keyboard connect path and the shared connect write.
+
+  - path: src/frontend/tests/unit/orgOverlayGestures.spec.js
+    kind: fork
+    marker: "Window-level gestures of the org overlay"
+    removes: 0
+    adds: 174
+    reason: Unit tests for the connect draft and the department block move (a lost release cancels them, a drop resolves at the release point, a block move turns Keep arranged off).
+
+  - path: docs/user-docs/operations/dashboard.md
+    kind: fork
+    marker: "Reports to…"
+    marker: "Line style"
+    removes: 3
+    adds: 5
+    reason: User guide describes both connect ports.
 
   - path: src/frontend/index.html
     kind: fork
@@ -419,6 +590,42 @@ edits:
     removes: 1
     adds: 26
     reason: The gray surfaces and the font families come from the brand tokens.
+
+  - path: src/frontend/src/stores/fleetGrid.js
+    kind: fork
+    marker: "function setLineStyle"
+    marker: "function commitBoard(map, patch = null) {"
+    removes: 5
+    adds: 56
+    reason: The saved Zones/Lines record also carries the reporting-line style; older saved records read as curved. It also carries whether the board is org-arranged and Keep arranged (written only when on), one commit that replaces the layout and those prefs together, and classic arranges clearing them.
+
+  - path: src/frontend/tests/unit/fleetGridServerPersist.spec.js
+    kind: fork
+    marker: "line style: an older record without it reads as curved"
+    removes: 0
+    adds: 26
+    reason: Unit tests that the saved line style round-trips and that records without it read as curved.
+
+  - path: src/frontend/tests/unit/gridLineStyle.spec.js
+    kind: fork
+    marker: "edgePath straight (orthogonal)"
+    removes: 0
+    adds: 305
+    reason: Unit tests for the three reporting-line styles (geometry, arrowhead, shared trunk, degenerate cases) and the saved style.
+
+  - path: src/frontend/e2e/grid-line-style.spec.js
+    kind: fork
+    marker: "Per-user reporting-line style"
+    removes: 0
+    adds: 189
+    reason: End-to-end test for the line style control, the drawn path per style, the hover and remove behaviour, and persistence across a reload. It lists with the other fork-added grid specs.
+
+  - path: src/frontend/e2e/helpers/org-stand-ins.js
+    kind: fork
+    marker: "Open the Dashboard Grid with extra stand-in agents."
+    removes: 0
+    adds: 64
+    reason: Shared helper for grid specs that need two tiles on a live stack that only has one agent.
 
   - path: src/backend/services/monitoring_service.py
     kind: carried

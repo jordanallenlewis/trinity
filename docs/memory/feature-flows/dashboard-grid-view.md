@@ -110,7 +110,7 @@ explains the colors once — never repeated per tile.
 - Layout = per-user map `agent|widget:* → {c, r}`. **Since trinity-enterprise#413
   the record of truth is the SERVER** — `user_ui_preferences` key `grid_layout`
   (the Tiles ▾ override map is `grid_widgets`, the org Zones/Lines toggles
-  `grid_org`), read in one `GET /api/users/me/preferences`, written by a
+  and line style `grid_org`), read in one `GET /api/users/me/preferences`, written by a
   trailing-debounced (800 ms) conditional `PUT /api/users/me/preferences/{key}`,
   cleared by `DELETE`. The same user gets their board on any browser; two users
   on one browser never see each other's. OSS-core by explicit decision.
@@ -686,7 +686,8 @@ Organizational layer over the same lattice; OSS-core. Full requirement:
 
 **Data model (namespaced tags, no schema change).** Department =
 `dept-<name>` tag; reporting line = `reports-to-<agent>` tag on the REPORT
-agent (direction = which row carries the tag). Prefix constants live twice by
+agent (direction in storage = which row carries the tag; on the canvas every
+arrow is drawn report → manager, head on the manager). Prefix constants live twice by
 contract: `src/backend/db/tags.py` (`ORG_TAG_PREFIXES`) and
 `src/frontend/src/utils/gridOrg.js` — keep in sync.
 
@@ -694,7 +695,7 @@ contract: `src/backend/db/tags.py` (`ORG_TAG_PREFIXES`) and
 gate, `computeZones` hulls + `ZONE_CHROME` budget, `computeEdges` with
 arrowheads, `arrangeByDept`, `tidyByDept`, `newcomerOrigin`, `deptSlot` hash
 palette, `isOrgTag`) → `composables/useOrgOverlay.js` (all org state +
-gestures: connect-port drag with live pill, drop-to-assign re-validated at
+gestures: connect-port drags (top "Reports to…" and bottom "Add a report…", one shared write; keyboard arm/pick) with live pill, drop-to-assign re-validated at
 drop, zone-header block move with rAF throttling + drop-time re-validation,
 canvas toast with Undo, New-department assign mode) → `FleetGrid.vue`
 (template layers: zones under wires under tiles; canvas-space panels) +
@@ -712,6 +713,59 @@ convergence without a roster poll). Rename: `metadata.py:rename_agent` calls
 abort the whole rename). Hard purge: `agent_cleanup.py:cascade_delete` calls
 `delete_reports_to_refs` (dangling refs must not re-attach to a reused name).
 Soft delete keeps refs; `computeEdges` skips unplaced endpoints.
+
+**Line style.** `grid_org` also carries `lineStyle` (`curved` default |
+`straight` | `direct`). `normalizeOrgPrefs` (gridOrg.js) is the one reader: the
+key is written only when it is not `curved`, so records saved before the style
+existed read as curved and stay byte-identical. The store exposes
+`setLineStyle`; `useOrgOverlay` exposes `lineStyle` and feeds it to
+`computeEdges(layout, agents, style)` and `connectDraftGeometry(..., style)`.
+Path geometry is the pure `edgePath(style, from, to, siblings)`: it returns the
+drawn path `d`, the click path `hit`, the arrowhead `ah` (tip on the manager end,
+oriented along the final segment) and the hover-chip anchor `mid`. Straight
+makes siblings (same manager, same arrival side and axis) share one drop from
+the manager and one bus level; its `hit` leaves the shared drop out so a click
+there cannot remove the wrong report. Direct anchors each end where the
+centre-to-centre line leaves the tile. The control is a `radiogroup` in
+`.gv-orgctl` (roving tabindex, arrows/Home/End/Enter/Space). Tests:
+`tests/unit/gridLineStyle.spec.js`, `e2e/grid-line-style.spec.js`.
+
+**Org chart, Keep arranged and the gap router.** `grid_org` carries two more
+keys, written only when true: `orgLayout` (the board was arranged as an org
+chart) and `keepArranged` (only meaningful with `orgLayout`; the chart
+re-arranges when the roster or a reports-to tag changes). Older records read as
+both off and stay byte-identical. `arrangeOrgChart` (gridOrg.js) is pure and
+deterministic: it uses only agent names, reports-to tags and info-tile cells.
+A report sits one row under its first manager and the manager is centred over
+its reports; trees stand side by side; leaf reports wrap after six; agents with
+no line fill rows of eight under the trees. A loop is broken at its busiest
+member and a missing manager makes the report a root. The chart is at most
+`COORD_LIMIT + 1` columns wide, which keeps every cell inside the column range
+the loader accepts; a tree that would pass the last column starts a new band of
+rows below, trees are never split, and a manager whose reports are wider than
+the chart flows them onto further rows. The column bound says nothing about
+height. Rows are not wrapped, and the chart is as tall as the band heights
+added up (each band is as tall as its tallest tree; a tree's height counts its
+reporting chain, a team wrapped under a chain, and leaf reports six to a row;
+inside a tree, when a manager's reports flow onto further rows, one empty row
+separates the rows they flow into), plus one empty row between bands, plus the
+loner rows (eight to a row) under one empty row, which is there only when the
+chart has a tree above them (a fleet with no reporting line at all starts its
+loners at row 0). The chart must stay within rows 0..`COORD_LIMIT` (60): past it, a
+reload moves the lowest tiles. A single level with enough direct reports, or
+enough loners, already passes it.
+With `orgLayout` on and the style Straight, `routeOrgEdges` draws
+every line inside a lattice gap: horizontal runs in a row gap, vertical runs in
+a column gap, and only the two end stubs touch a tile (the report's top centre
+and the manager's bottom centre). Lines that share a channel get separate
+lanes. Lanes stay in the part of the gap that no tile part hangs into
+(`TILE_KEEP_OUT`: the avatar on the left edge and the two ports), packing closer
+when a channel carries many lanes. **Arrange: Org chart** applies the chart,
+Straight and `orgLayout` in one step; **Keep arranged** turns off when a tile or
+a whole department is moved by hand, with a toast and an Undo that restores the
+layout and the switch together. Classic arranges clear both keys. Tests:
+`tests/unit/gridOrgChart.spec.js`, `gridOrgRoute.spec.js`,
+`gridOrgChartStore.spec.js`, `e2e/grid-org-chart.spec.js`.
 
 **Guardrails.** Zones derived (hull model) — never constrain the lattice;
 bootstrap fallback (first plain tag = dept while zero `dept-*` exist

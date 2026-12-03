@@ -9,6 +9,7 @@
     @dragstart="onCanvasDragStart"
     @pointerup="endPan"
     @pointercancel="endPan"
+    @lostpointercapture="endPan"
   >
     <div class="gv-world" :style="worldStyle">
       <!-- PROTOTYPE org overlay — derived department zones (hull model):
@@ -39,7 +40,7 @@
         </div>
       </template>
 
-      <!-- PROTOTYPE org overlay — reporting lines (manager → report) -->
+      <!-- PROTOTYPE org overlay — reporting lines (report → manager) -->
       <svg
         v-if="wireLayer"
         class="gv-wires"
@@ -49,13 +50,19 @@
         :viewBox="`0 0 ${wireLayer.w} ${wireLayer.h}`"
       >
         <g :transform="`translate(${-wireLayer.x},${-wireLayer.y})`">
-          <g v-for="e in wireLayer.edges" :key="e.id" class="gv-wire" :class="edgeClass(e)">
+          <g
+            v-for="e in wireLayer.edges"
+            :key="e.id"
+            class="gv-wire"
+            :class="edgeClass(e)"
+            :data-edge="e.id"
+          >
             <path
               class="gv-wire-hit"
-              :d="e.d"
-              @click.stop="removeEdge(e)"
-              @pointerenter="onEdgeEnter(e)"
-              @pointerleave="onEdgeLeave(e)"
+              :d="e.hit"
+              @click.stop="wirePick.onClick($event)"
+              @pointermove="wirePick.onMove(e, $event)"
+              @pointerleave="wirePick.onLeave()"
             ></path>
             <path class="gv-wire-line" :d="e.d"></path>
             <path class="gv-wire-ah" :d="e.ah"></path>
@@ -73,12 +80,12 @@
         v-if="hoverEdge && !connecting"
         class="gv-edgechip"
         :style="{ left: hoverEdge.mid.x + 'px', top: hoverEdge.mid.y + 'px' }"
-      >{{ hoverEdge.manager }} → {{ hoverEdge.report }} · click line to remove</div>
+      >{{ hoverEdge.report }} → {{ hoverEdge.manager }} · click line to remove</div>
       <div
         v-if="connecting && connectTarget"
         class="gv-connectpill"
         :style="{ left: connecting.x + 'px', top: connecting.y + 22 + 'px' }"
-      >{{ connectTarget }} will report to {{ connecting.source }}</div>
+      >{{ connectPill }}</div>
 
       <div
         class="gv-grid"
@@ -88,7 +95,8 @@
         @pointerdown="onTilePointerDown"
         @pointermove="onTilePointerMove"
         @pointerup="onTilePointerUp"
-        @pointercancel="onTilePointerUp"
+        @pointercancel="onTilePointerCancel"
+        @lostpointercapture="onTilePointerCancel"
         @keydown="onTileKeydown"
       >
         <!-- Free-cell shading across the viewport while dragging -->
@@ -147,15 +155,35 @@
             :dept="deptByAgent[agent.name] || null"
           />
           <div v-else class="gv-tile-far">{{ agent.name }}</div>
-          <!-- PROTOTYPE org overlay: bottom connector — drag DOWN onto
-               another agent to make it report to this one (org-chart
-               direction: manager above, report below) -->
-          <span
-            v-if="showLines && visibleNames.has(agent.name)"
-            class="gv-handle nodrag"
-            title="Drag down onto an agent — it will report to this one"
-            @pointerdown.stop.prevent="startConnect(agent.name, $event)"
-          ></span>
+          <!-- Org overlay connectors. Both draw the wire report → manager, head
+               on the manager. TOP = "Reports to...": drag up from this report
+               onto its manager. BOTTOM = "Add a report...": drag down from this
+               manager onto a report. Buttons, so Tab / Enter / Space arm the
+               same write for keyboard and screen-reader users (a real click
+               has detail 0 only from the keyboard; a pointer press is handled
+               by pointerdown and never arms). -->
+          <template v-if="showLines && visibleNames.has(agent.name)">
+            <button
+              type="button"
+              class="gv-handle gv-handle-top nodrag"
+              :class="{ armed: keyConnect && keyConnect.source === agent.name && keyConnect.mode === 'reports-to' }"
+              :aria-label="'Reports to… (choose the manager of ' + agent.name + ')'"
+              :aria-pressed="!!(keyConnect && keyConnect.source === agent.name && keyConnect.mode === 'reports-to')"
+              title="Reports to… — drag up onto this agent’s manager"
+              @pointerdown.stop.prevent="startConnect(agent.name, $event, 'reports-to')"
+              @click="onPortClick(agent.name, 'reports-to', $event)"
+            ></button>
+            <button
+              type="button"
+              class="gv-handle gv-handle-bottom nodrag"
+              :class="{ armed: keyConnect && keyConnect.source === agent.name && keyConnect.mode === 'add-report' }"
+              :aria-label="'Add a report… (choose an agent that reports to ' + agent.name + ')'"
+              :aria-pressed="!!(keyConnect && keyConnect.source === agent.name && keyConnect.mode === 'add-report')"
+              title="Add a report… — drag down onto an agent that will report to this one"
+              @pointerdown.stop.prevent="startConnect(agent.name, $event, 'add-report')"
+              @click="onPortClick(agent.name, 'add-report', $event)"
+            ></button>
+          </template>
         </div>
 
         <!-- Info tiles (ent#325). Same `.gv-tile` chassis and the same
@@ -246,12 +274,53 @@
     <div class="gv-orgctl">
       <button type="button" :class="{ on: showZones }" title="Show department zones (dept-* tags; plain tags as fallback)" @click="toggleZones">Zones</button>
       <button type="button" :class="{ on: showLines }" title="Show reporting lines (reports-to-* tags)" @click="toggleLines">Lines</button>
+      <div
+        v-if="showLines"
+        class="gv-linestyle"
+        role="radiogroup"
+        aria-label="Line style"
+        data-testid="line-style"
+        @keydown="onLineStyleKey"
+      >
+        <button
+          v-for="o in LINE_STYLE_OPTIONS"
+          :key="o.value"
+          type="button"
+          role="radio"
+          class="gv-ls-opt"
+          :class="{ on: lineStyle === o.value }"
+          :aria-checked="lineStyle === o.value ? 'true' : 'false'"
+          :tabindex="lineStyle === o.value ? 0 : -1"
+          :data-style="o.value"
+          :title="o.title"
+          @click="setLineStyle(o.value)"
+        >{{ o.label }}</button>
+      </div>
       <button
         type="button"
         class="act"
         title="One-shot arrange into department blocks — tiles stay fully hand-editable after"
         @click="arrangeNow"
       >Group by dept</button>
+      <button
+        type="button"
+        class="act"
+        data-testid="arrange-org-chart"
+        aria-label="Arrange: Org chart"
+        title="Arrange the board as an org chart: managers above their reports, lines run between the tiles. Undo puts everything back."
+        @click="arrangeOrgNow"
+      >Org chart</button>
+      <button
+        v-if="orgLayoutOn"
+        type="button"
+        role="switch"
+        class="gv-keep"
+        :class="{ on: keepArranged }"
+        :aria-checked="keepArranged ? 'true' : 'false'"
+        data-testid="keep-arranged"
+        title="Re-arrange the chart whenever the roster or a reporting line changes. Moving a tile by hand turns it off."
+        @click="toggleKeepArranged"
+      ><span class="gv-keep-knob" aria-hidden="true"></span>Keep arranged</button>
       <button
         type="button"
         class="act"
@@ -296,10 +365,22 @@
     </div>
 
     <!-- Org toast: completed verbs (+Undo); failures persist until dismissed -->
-    <div v-if="orgToast" class="gv-orgtoast" :class="orgToast.type" role="status">
-      <span class="msg">{{ orgToast.message }}</span>
-      <button v-if="orgToast.undo" type="button" class="undo" @click="undoToast">Undo</button>
-      <button type="button" class="x" aria-label="Dismiss" @click="dismissToast">✕</button>
+    <!-- The live region stays mounted so each message is announced when it appears. -->
+    <div class="gv-orgtoast-live" role="status">
+      <div v-if="orgToast" class="gv-orgtoast" :class="orgToast.type">
+        <span class="msg">{{ orgToast.message }}</span>
+        <button v-if="orgToast.undo" type="button" class="undo" @click="undoToast">Undo</button>
+        <button type="button" class="x" aria-label="Dismiss" @click="dismissToast">✕</button>
+      </div>
+    </div>
+
+    <!-- Keyboard connect: armed from a port with Enter / Space -->
+    <!-- The live region stays mounted so the hint is announced when it appears. -->
+    <div class="gv-keyconnect-live" role="status">
+      <div v-if="keyConnect" class="gv-orgtoast gv-keyconnect">
+        <span class="msg">{{ keyConnectHint }}</span>
+        <button type="button" class="x" aria-label="Cancel connecting" @click="cancelKeyConnect">✕</button>
+      </div>
     </div>
 
     <!-- Persistence notice (ent#413): the server could not load or save the
@@ -315,9 +396,13 @@
       <span><i class="ls"></i>Scheduled</span>
       <span><i class="lm"></i>Manual · MCP</span>
       <span><i class="le"></i>External</span>
-      <span v-if="showLines" class="lrep" title="Reporting line (manager → report)">
-        <svg viewBox="0 0 22 8" width="22" height="8" aria-hidden="true"><path d="M0 4 H14" stroke="currentColor" stroke-width="1.5" fill="none"></path><path d="M13 0.8 L21 4 L13 7.2 Z" fill="currentColor"></path></svg>
-        Reporting
+      <span v-if="showLines" class="lrep" title="Reporting line (report → manager)">
+        <svg viewBox="0 0 22 8" width="22" height="8" aria-hidden="true" :data-style="lineStyle">
+          <template v-if="lineStyle === 'curved'"><path d="M0 4 H14" stroke="currentColor" stroke-width="1.5" fill="none"></path><path d="M13 0.8 L21 4 L13 7.2 Z" fill="currentColor"></path></template>
+          <template v-else-if="lineStyle === 'straight'"><path d="M0 7 H7 V4 H14" stroke="currentColor" stroke-width="1.5" fill="none"></path><path d="M13 0.8 L21 4 L13 7.2 Z" fill="currentColor"></path></template>
+          <template v-else><path d="M0 7 L13.5 1.6" stroke="currentColor" stroke-width="1.5" fill="none"></path><path d="M21 0.8 L12.4 1.6 L15.6 5.2 Z" fill="currentColor"></path></template>
+        </svg>
+        <span class="sr-only">Arrow points from the report to its manager. </span>Reports to
       </span>
     </div>
   </div>
@@ -349,6 +434,8 @@ import {
   widgetIdFromKey,
 } from '@/utils/gridWidgets'
 import { zoneAt } from '@/utils/gridOrg'
+import { createWirePick } from '@/composables/useWirePick'
+import { createWirePress } from '@/composables/useWirePress'
 import { useOrgOverlay } from '@/composables/useOrgOverlay'
 
 /**
@@ -408,10 +495,27 @@ function zoomStep(factor) {
   zoomAt(canvasW.value / 2, canvasH.value / 2, vz.value * factor)
 }
 
+// One wheel notch is about 100 px in Chrome but 3 lines in Firefox, and a
+// trackpad pinch arrives as ctrl + wheel with deltas of a few px. Normalise to
+// pixels, give a pinch a gain of its own, and cap one event's step so a mouse
+// wheel held with ctrl cannot jump the zoom across its whole range.
+const WHEEL_PX_PER_LINE = 33
+const WHEEL_PX_PER_PAGE = 400
+const WHEEL_ZOOM_RATE = 0.0018
+const PINCH_GAIN = 6
+const WHEEL_STEP_CAP = 0.5
+
 function onWheel(e) {
   e.preventDefault()
   const rect = canvasEl.value.getBoundingClientRect()
-  const factor = Math.exp(-e.deltaY * 0.0018)
+  const px =
+    e.deltaMode === 1
+      ? e.deltaY * WHEEL_PX_PER_LINE
+      : e.deltaMode === 2
+        ? e.deltaY * WHEEL_PX_PER_PAGE
+        : e.deltaY
+  const step = -px * WHEEL_ZOOM_RATE * (e.ctrlKey ? PINCH_GAIN : 1)
+  const factor = Math.exp(Math.max(-WHEEL_STEP_CAP, Math.min(WHEEL_STEP_CAP, step)))
   zoomAt(e.clientX - rect.left, e.clientY - rect.top, vz.value * factor)
 }
 
@@ -560,6 +664,33 @@ function cancelDrag() {
   target = null
 }
 
+// Line style control: a radio group (arrows move and select, Enter/Space
+// select, roving tabindex).
+const LINE_STYLE_OPTIONS = [
+  { value: 'curved', label: 'Curved', title: 'Curved reporting lines' },
+  { value: 'straight', label: 'Straight', title: 'Right-angle lines; reports of one manager share a trunk' },
+  { value: 'direct', label: 'Direct', title: 'A straight segment from each report to its manager' },
+]
+function onLineStyleKey(e) {
+  const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
+  const i = LINE_STYLE_OPTIONS.findIndex((o) => o.value === lineStyle.value)
+  let next = null
+  if (e.key in keys) {
+    next = LINE_STYLE_OPTIONS[(i + keys[e.key] + LINE_STYLE_OPTIONS.length) % LINE_STYLE_OPTIONS.length]
+  } else if (e.key === 'Home') next = LINE_STYLE_OPTIONS[0]
+  else if (e.key === 'End') next = LINE_STYLE_OPTIONS[LINE_STYLE_OPTIONS.length - 1]
+  else if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset?.style) {
+    e.preventDefault()
+    setLineStyle(e.target.dataset.style)
+    return
+  }
+  if (!next) return
+  e.preventDefault()
+  const group = e.currentTarget
+  setLineStyle(next.value)
+  nextTick(() => group?.querySelector(`[data-style="${next.value}"]`)?.focus())
+}
+
 // --- org overlay (zones + reporting lines) — trinity-enterprise#305 ---
 // All org state/handlers live in the composable; FleetGrid owns the canvas.
 const {
@@ -567,10 +698,13 @@ const {
   showLines,
   toggleZones,
   toggleLines,
+  lineStyle,
+  setLineStyle,
   deptByAgent,
   zones,
   wireLayer,
   connectDraft,
+  connectPill,
   zoneSockets,
   hoverAgent,
   hoverEdge,
@@ -584,12 +718,22 @@ const {
   onEdgeLeave,
   edgeClass,
   startConnect,
+  armConnect,
+  cancelKeyConnect,
+  pickConnect,
+  keyConnect,
+  keyConnectHint,
   removeEdge,
   trackDropZone,
   commitDrop,
   startZoneDrag,
   zoneStyle,
   arrangeNow,
+  arrangeOrgNow,
+  orgLayoutOn,
+  keepArranged,
+  toggleKeepArranged,
+  moveTileManual,
   tidyZones,
   newcomerOriginFor,
   newDeptOpen,
@@ -718,6 +862,12 @@ function onTilePointerDown(e) {
 
 function onTilePointerMove(e) {
   if (!draggingName.value || e.pointerId !== dragPointerId) return
+  // A mouse move with no button held means the release was never seen: end the
+  // drag the way a cancel does (the tile goes home, nothing is written).
+  if (e.pointerType === 'mouse' && e.buttons === 0) {
+    abandonTileDrag()
+    return
+  }
   // Zoom-aware: screen deltas ÷ zoom so the tile follows the cursor 1:1.
   curX = originX + (e.clientX - startPX) / vz.value
   curY = originY + (e.clientY - startPY) / vz.value
@@ -762,7 +912,7 @@ function onTilePointerUp(e) {
   const dropCY = curY + CELL_H / 2
 
   cancelDrag()
-  gridStore.moveTile(name, dropCell.c, dropCell.r)
+  moveTileManual(name, dropCell.c, dropCell.r)
 
   // Org overlay: dropping inside another department's writable zone assigns
   // it (re-validated at drop inside commitDrop; undo toast on success).
@@ -780,6 +930,27 @@ function onTilePointerUp(e) {
   }
 }
 
+// The pointer was taken away (a cancelled touch), the window lost focus, or
+// Escape was pressed: the tile goes back where it started. Nothing is moved,
+// no department is assigned, and no highlight is left behind.
+function abandonTileDrag() {
+  if (!draggingName.value) return
+  cancelDrag()
+  cancelOrgDrags()
+}
+
+// The window lost focus mid-gesture: a pointer release that happens while it
+// is away is never seen, so every canvas gesture ends here.
+function onWindowBlur() {
+  abandonTileDrag()
+  endPan()
+}
+
+function onTilePointerCancel(e) {
+  if (e.pointerId !== dragPointerId) return
+  abandonTileDrag()
+}
+
 function onTileTransitionEnd(name, e) {
   if (e.propertyName !== 'transform' || snappingName.value !== name) return
   snappingName.value = null
@@ -794,9 +965,19 @@ function onTileTransitionEnd(name, e) {
 
 // Keyboard reorder: arrows move a focused tile into free cells; moving
 // through a neighbor swaps.
+function onPortClick(name, mode, e) {
+  // detail 0 = keyboard-activated; a pointer press already ran startConnect.
+  if (e.detail === 0) armConnect(name, mode)
+}
+
 function onTileKeydown(e) {
   const el = e.target.closest('.gv-tile')
   if (!el || e.target.closest('.nodrag')) return
+  if (keyConnect.value && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault()
+    pickConnect(el.dataset.agent)
+    return
+  }
   const name = el.dataset.agent
   const p = layout.value[name]
   if (!p) return
@@ -808,7 +989,7 @@ function onTileKeydown(e) {
   else return
   e.preventDefault()
   if (Math.abs(c) > COORD_LIMIT || Math.abs(r) > COORD_LIMIT) return
-  gridStore.moveTile(name, c, r)
+  moveTileManual(name, c, r)
   if (!reducedMotion) {
     lockedName.value = name
     clearTimeout(lockTimer)
@@ -843,12 +1024,16 @@ const cellMarks = computed(() => {
 // --- canvas pan ---
 const isPanning = ref(false)
 let panPointerId = null
-let panSX = 0
-let panSY = 0
-let panTX = 0
-let panTY = 0
+// Last pointer position: the pan applies each move as a delta from the previous
+// one, so a wheel zoom in the middle of a pan (which moves the translation) is
+// not undone by the next move.
+let panLastX = 0
+let panLastY = 0
 
 function onCanvasPointerDown(e) {
+  // Any press, of any button or pointer, ends the claim an earlier press left on
+  // a line: a click removes a line only through its own press.
+  wire.reset()
   // The Tiles control is chrome, not canvas. Without this bail the pointerdown
   // starts a pan and `setPointerCapture` retargets the resulting click at the
   // canvas, so the button's own @click never fires and the menu cannot be
@@ -864,7 +1049,6 @@ function onCanvasPointerDown(e) {
     e.target.closest('.gv-zoomctl') ||
     e.target.closest('.gv-legend') ||
     e.target.closest('.gv-orgctl') ||
-    e.target.closest('.gv-wire-hit') ||
     e.target.closest('.gv-newdept') ||
     e.target.closest('.gv-assignbanner') ||
     e.target.closest('.gv-emptyzones') ||
@@ -873,21 +1057,51 @@ function onCanvasPointerDown(e) {
   if (e.button > 0) return
   // A second touch during a tile drag must not start a pan (multi-touch).
   if (isPanning.value || draggingName.value) return
+  // A press on a reporting line is a click (remove) until it travels: pointer
+  // capture now would retarget the click away from the line, so the pan starts
+  // only once the pointer has moved.
+  const hit = e.target.closest('.gv-wire-hit')
+  if (hit) {
+    const reported = wireLayer.value?.edges?.find((w) => w.id === hit.parentNode?.dataset?.edge)
+    wire.begin(e, wirePick.press(reported, { currentTarget: hit, clientX: e.clientX, clientY: e.clientY }), hit)
+    return
+  }
   // A press on the canvas is a pan, never the start of a browser drag. If any
   // canvas text is selected (a zone stat, the legend, a label after a
   // double-click) the browser would otherwise start a native drag of that
   // selection on the next press-and-move: a no-drop cursor, a pointercancel,
   // and the pan dies. Drop the selection first, and refuse native drags below.
+  beginPan(e)
+}
+
+function beginPan(e) {
   const sel = window.getSelection?.()
   if (sel && !sel.isCollapsed) sel.removeAllRanges()
   isPanning.value = true
   panPointerId = e.pointerId
   canvasEl.value.setPointerCapture(e.pointerId)
-  panSX = e.clientX
-  panSY = e.clientY
-  panTX = vtx.value
-  panTY = vty.value
+  panLastX = e.clientX
+  panLastY = e.clientY
 }
+
+// The line's own click removes it; a press that turned into a pan must not.
+const wire = createWirePress()
+
+// Half of the .gv-wire-hit stroke width: how far from a line a press still
+// belongs to it.
+const WIRE_REACH = 7
+
+// One pick for the hover chip and the click, so they name the same line.
+const wirePick = createWirePick({
+  edges: () => wireLayer.value?.edges,
+  reach: WIRE_REACH,
+  setHover: onEdgeEnter,
+  clearHover: onEdgeLeave,
+  remove: removeEdge,
+  swallowClick: () => wire.swallowClick(),
+  pressedLine: () => wire.pressedLine(),
+  takeClick: (ev) => wire.takeClick(ev),
+})
 
 // Nothing on the canvas is meant to be dragged by the browser: tiles and
 // zones move through their own pointer handlers. Images and links inside a
@@ -899,13 +1113,25 @@ function onCanvasDragStart(e) {
   e.preventDefault()
 }
 
+// A press on a line that is released where the canvas never sees it (outside
+// the canvas or the window, a native menu) must not leave the next bare move
+// panning: any release anywhere ends the press.
+function onWindowPointerEnd(e) {
+  wire.end(e)
+}
+
 function onCanvasPointerMove(e) {
+  const origin = wire.move(e, isPanning.value)
+  if (origin) beginPan(origin)
   if (!isPanning.value || e.pointerId !== panPointerId) return
-  vtx.value = panTX + (e.clientX - panSX)
-  vty.value = panTY + (e.clientY - panSY)
+  vtx.value += e.clientX - panLastX
+  vty.value += e.clientY - panLastY
+  panLastX = e.clientX
+  panLastY = e.clientY
 }
 
 function endPan(e) {
+  wire.end(e)
   if (e && e.pointerId !== panPointerId) return
   isPanning.value = false
   panPointerId = null
@@ -926,7 +1152,8 @@ function tidyUp() {
 // Esc backs out of the open popover / org mode, innermost first.
 function onOrgKeydown(e) {
   if (e.key !== 'Escape') return
-  if (tilesMenuOpen.value) tilesMenuOpen.value = false
+  if (draggingName.value) abandonTileDrag()
+  else if (tilesMenuOpen.value) tilesMenuOpen.value = false
   else if (newDeptOpen.value) closeNewDept()
   else if (assignMode.value) endAssignMode()
 }
@@ -966,6 +1193,9 @@ onMounted(() => {
   // Wheel needs passive:false to preventDefault page scroll.
   canvasEl.value.addEventListener('wheel', onWheel, { passive: false })
   window.addEventListener('keydown', onOrgKeydown)
+  window.addEventListener('blur', onWindowBlur)
+  window.addEventListener('pointerup', onWindowPointerEnd, true)
+  window.addEventListener('pointercancel', onWindowPointerEnd, true)
   // A debounced layout write must survive the tab going away (ent#413). Its
   // own listener, not the store's visibility poll hook, which `stopPolling`
   // tears down.
@@ -991,6 +1221,9 @@ onBeforeUnmount(() => {
   clearTimeout(snapFallbackTimer)
   if (rafId) cancelAnimationFrame(rafId)
   window.removeEventListener('keydown', onOrgKeydown)
+  window.removeEventListener('blur', onWindowBlur)
+  window.removeEventListener('pointerup', onWindowPointerEnd, true)
+  window.removeEventListener('pointercancel', onWindowPointerEnd, true)
   destroyOrg()
 })
 </script>
@@ -1523,15 +1756,15 @@ onBeforeUnmount(() => {
   opacity: 0.95;
 }
 
-/* Bottom connector — reporting lines are drawn vertically (org-chart:
-   manager above, report below), so the port sits at bottom-center. */
+/* Connect ports: top = "Reports to...", bottom = "Add a report...". Both sit
+   on the tile's vertical centre line; the wire is drawn report → manager. */
 .gv-handle {
   position: absolute;
-  bottom: -7px;
   left: 50%;
   margin-left: -7px;
   width: 14px;
   height: 14px;
+  padding: 0;
   border-radius: 50%;
   background: var(--gv-blue);
   border: 2px solid var(--gv-panel);
@@ -1542,9 +1775,43 @@ onBeforeUnmount(() => {
   z-index: 5;
   touch-action: none;
 }
+.gv-handle-bottom {
+  bottom: -7px;
+}
+.gv-handle-top {
+  top: -4px;
+}
+/* The top port reaches only a few px above the tile, so a press on the
+   department header just above the tile still starts a block move. */
+.gv-handle.gv-handle-top::before {
+  inset: 0 -8px -8px;
+}
+/* A larger invisible hit area than the 14px dot (fingers, imprecise pointers). */
+.gv-handle::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+}
 .gv-tile:hover .gv-handle,
-.gv-handle:hover {
+.gv-tile:focus-within .gv-handle,
+.gv-handle:hover,
+.gv-handle:focus-visible,
+.gv-handle.armed {
   opacity: 1;
+}
+.gv-handle:focus-visible {
+  outline: 2px solid var(--gv-blue);
+  outline-offset: 3px;
+}
+.gv-handle.armed {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--gv-blue) 45%, transparent);
+}
+/* No hover on touch screens: keep the ports visible there. */
+@media (hover: none) {
+  .gv-handle {
+    opacity: 0.85;
+  }
 }
 
 .gv-tile.linktarget {
@@ -1644,6 +1911,9 @@ onBeforeUnmount(() => {
 }
 
 .gv-orgctl {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(100% - 32px);
   position: absolute;
   top: 14px;
   right: 16px;
@@ -1674,6 +1944,45 @@ onBeforeUnmount(() => {
 .gv-orgctl button.on {
   background: var(--gv-btn-bg);
   color: var(--gv-btn-text);
+}
+.gv-orgctl button.gv-keep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gv-keep-knob {
+  position: relative;
+  width: 22px;
+  height: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--gv-border);
+  background: var(--gv-panel);
+  flex: none;
+}
+.gv-keep-knob::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gv-muted);
+  transition: transform 0.15s ease;
+}
+.gv-keep.on .gv-keep-knob::after {
+  transform: translateX(10px);
+  background: var(--gv-btn-text);
+}
+.gv-linestyle {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+  gap: 2px;
+  border-left: 1px solid var(--gv-border);
+  padding-left: 4px;
+  margin-left: 2px;
 }
 .gv-orgctl button:focus-visible {
   outline: 2px solid var(--gv-blue);
@@ -1773,7 +2082,9 @@ onBeforeUnmount(() => {
 .gv-assignbanner,
 .gv-emptyzones {
   position: absolute;
-  top: 14px;
+  /* Below the org controls (the line-style group made them wider, so a
+     centred banner on the same row would sit under them). */
+  top: 58px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 35;
@@ -1876,13 +2187,46 @@ onBeforeUnmount(() => {
   display: block;
 }
 
+@media (max-width: 720px) {
+  /* The org controls wrap onto several rows on a phone. */
+  .gv-emptyzones {
+    top: auto;
+    bottom: 64px;
+    max-width: calc(100% - 32px);
+    white-space: normal;
+  }
+  /* Narrow canvas (the sidebar takes most of a phone): the controls fill the
+     canvas width, wrap, and every one stays reachable. */
+  .gv-orgctl {
+    left: 8px;
+    right: 8px;
+    max-width: none;
+    justify-content: flex-start;
+  }
+  .gv-orgctl button {
+    padding: 4px 8px;
+  }
+  .gv-linestyle {
+    justify-content: flex-start;
+    border-left: 0;
+    padding-left: 0;
+    margin-left: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .gv-handle {
+    transition: none;
+  }
   .gv-tile,
   .gv-tile.snapping {
     transition: box-shadow 0.2s ease, border-color 0.2s ease;
   }
   .gv-tile.locked {
     animation: none;
+  }
+  .gv-keep-knob::after {
+    transition: none;
   }
 }
 </style>

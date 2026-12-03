@@ -20,7 +20,7 @@
  *  keep in sync with ORG_TAG_PREFIXES in src/backend/db/tags.py.)
  */
 
-import { CELL_W, CELL_H, GAP_X, GAP_Y, cellXY, nearestFreeCell } from './gridLayout'
+import { CELL_W, CELL_H, GAP_X, GAP_Y, COORD_LIMIT, cellXY, nearestFreeCell } from './gridLayout'
 import { isWidgetKey } from './gridWidgets'
 
 /**
@@ -197,7 +197,40 @@ export function zoneAt(zones, x, y) {
   return best
 }
 
-function edgePath(ax, ay, bx, by, vertical) {
+/** Line styles for reporting lines. `curved` is the original look. */
+export const LINE_STYLES = ['curved', 'straight', 'direct']
+export const DEFAULT_LINE_STYLE = 'curved'
+
+/** Any stored/unknown value -> a valid style (older prefs have none). */
+export function normalizeLineStyle(v) {
+  return LINE_STYLES.includes(v) ? v : DEFAULT_LINE_STYLE
+}
+
+/**
+ * Normalise a saved `grid_org` record. `zones` / `lines` default on; the
+ * `lineStyle` key is only present when it is not the default, so a record
+ * saved before the style existed (or with curved lines) is byte-identical to
+ * what older builds wrote and read. `orgLayout` / `keepArranged` (the org chart
+ * arrange) follow the same rule.
+ */
+export function normalizeOrgPrefs(v) {
+  const o = v && typeof v === 'object' ? v : {}
+  const out = { zones: o.zones !== false, lines: o.lines !== false }
+  const style = normalizeLineStyle(o.lineStyle)
+  if (style !== DEFAULT_LINE_STYLE) out.lineStyle = style
+  // Like lineStyle, only written when on, so the record stays byte-identical
+  // for anyone who never uses the org chart arrange. `keepArranged` needs
+  // `orgLayout`: it has no meaning on a board that is not org-arranged.
+  if (o.orgLayout === true) {
+    out.orgLayout = true
+    if (o.keepArranged === true) out.keepArranged = true
+  }
+  return out
+}
+
+const r2 = (n) => Math.round(n * 100) / 100
+
+function curvePath(ax, ay, bx, by, vertical) {
   const k = Math.min(120, Math.max(28, (vertical ? Math.abs(by - ay) : Math.abs(bx - ax)) * 0.4))
   if (vertical) {
     const s = by > ay ? 1 : -1
@@ -215,15 +248,121 @@ export function arrowheadPath(bx, by, vertical, s) {
   return `M ${bx} ${by} L ${bx - s * 8} ${by - 4} L ${bx - s * 8} ${by + 4} Z`
 }
 
+/** Arrowhead polygon with its tip at (bx, by), pointing along `deg` degrees. */
+export function arrowheadAtAngle(bx, by, deg) {
+  const t = (deg * Math.PI) / 180
+  const ux = Math.cos(t)
+  const uy = Math.sin(t)
+  const px = bx - 8 * ux
+  const py = by - 8 * uy
+  return `M ${r2(bx)} ${r2(by)} L ${r2(px - 4 * uy)} ${r2(py + 4 * ux)} L ${r2(px + 4 * uy)} ${r2(py - 4 * ux)} Z`
+}
+
 /**
- * Reporting edges as world-space cubic paths, manager → report (arrowhead at
- * the report — direction IS the payload, so every edge carries `ah`).
- * Anchors sit on the facing tile edges along the dominant axis. Edges whose
- * endpoint isn't placed (dangling tag, filtered roster) are skipped.
+ * Path for one reporting line, drawn report (`from`) -> manager (`to`), with
+ * the arrowhead tip on the manager end, oriented along the FINAL segment.
+ *
+ *   style    'curved' | 'straight' | 'direct' (unknown -> curved)
+ *   from, to {x, y} anchor points; `to` may carry `vertical` (arrival axis)
+ *            and `s` (travel direction +1/-1 along it); both default from the
+ *            dominant axis of the pair.
+ *   siblings anchors {x, y} of the OTHER reports of the same manager that
+ *            leave the same side, so `straight` can share one trunk: the
+ *            manager's drop and the bus sit at the same spot for all of them.
+ *
+ * Returns { d, hit, ah, mid, tip, angle }: `d` the drawn path, `hit` the path
+ * the click/hover area follows (for `straight` it leaves out the shared trunk
+ * so a click there cannot remove the wrong sibling), `ah` the arrowhead
+ * polygon, `mid` where the hover chip sits, `angle` the final segment's
+ * direction in degrees (0 = +x, 90 = +y).
  */
-export function computeEdges(layout, agents) {
+export function edgePath(style, from, to, siblings = []) {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const vertical = to.vertical ?? Math.abs(dy) >= Math.abs(dx)
+  const s = to.s ?? ((vertical ? dy : dx) >= 0 ? 1 : -1)
+  if (style === 'direct') {
+    const angle = r2((Math.atan2(dy, dx) * 180) / Math.PI)
+    const d = `M ${from.x} ${from.y} L ${to.x} ${to.y}`
+    return {
+      d,
+      hit: d,
+      ah: arrowheadAtAngle(to.x, to.y, angle),
+      mid: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
+      tip: { x: to.x, y: to.y },
+      angle,
+    }
+  }
+  const ah = arrowheadPath(to.x, to.y, vertical, s)
+  const angle = vertical ? (s > 0 ? 90 : -90) : s > 0 ? 0 : 180
+  const tip = { x: to.x, y: to.y }
+  if (style !== 'straight') {
+    return {
+      d: curvePath(from.x, from.y, to.x, to.y, vertical),
+      hit: null,
+      ah,
+      mid: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
+      tip,
+      angle,
+    }
+  }
+  // Orthogonal elbow in axis-neutral terms: u runs along the arrival axis,
+  // v across it. The bus sits halfway between the manager's anchor and the
+  // nearest report anchor of the group, so every sibling uses the same one.
+  const U = (p) => (vertical ? p.y : p.x)
+  const V = (p) => (vertical ? p.x : p.y)
+  const pt = (u, v) => (vertical ? { x: v, y: u } : { x: u, y: v })
+  const cmd = (u, v) => (vertical ? `${v} ${u}` : `${u} ${v}`)
+  const group = [from, ...siblings]
+  let near = from
+  for (const g of group) if (Math.abs(U(to) - U(g)) < Math.abs(U(to) - U(near))) near = g
+  const bus = r2((U(to) + U(near)) / 2)
+  const hv = (u) => (vertical ? 'V' : 'H') + ` ${u}`
+  const cross = (v) => (vertical ? 'H' : 'V') + ` ${v}`
+  if (V(from) === V(to)) {
+    // Same column (or row): no elbow needed, one straight run.
+    const d = `M ${from.x} ${from.y} ${hv(U(to))}`
+    return { d, hit: d, ah, mid: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, tip, angle }
+  }
+  const own = `M ${from.x} ${from.y} ${hv(bus)} ${cross(V(to))}`
+  return {
+    d: `${own} ${hv(U(to))}`,
+    hit: own,
+    ah,
+    mid: pt((U(from) + bus) / 2, V(from)),
+    tip,
+    angle,
+  }
+}
+
+/** Point where the ray from rect centre (cx, cy) toward (tx, ty) leaves the cell. */
+function rectExit(cx, cy, tx, ty) {
+  const dx = tx - cx
+  const dy = ty - cy
+  if (dx === 0 && dy === 0) return { x: cx, y: cy }
+  const k = Math.min(
+    dx === 0 ? Infinity : CELL_W / 2 / Math.abs(dx),
+    dy === 0 ? Infinity : CELL_H / 2 / Math.abs(dy)
+  )
+  return { x: r2(cx + dx * k), y: r2(cy + dy * k) }
+}
+
+/**
+ * Reporting edges as world-space paths, report -> manager (arrowhead at the
+ * manager — "reports to" reads along the arrow; the stored `reports-to-*`
+ * tag still lives on the report). Anchors sit on the facing tile edges along
+ * the dominant axis (`direct` leaves each tile where the centre-to-centre line
+ * exits it). Edges whose endpoint isn't placed (dangling tag, filtered
+ * roster) are skipped. `style` is one of LINE_STYLES (default curved).
+ */
+export function computeEdges(layout, agents, style = DEFAULT_LINE_STYLE, opts = null) {
+  const st = normalizeLineStyle(style)
+  // While the board is org-arranged, Straight uses the lattice-gap router so
+  // no line crosses a tile. Curved and Direct stay the user's choice and may
+  // cross tiles; outside org layout Straight keeps its shared-trunk elbow shape.
+  if (st === 'straight' && opts && opts.routed) return routeOrgEdges(layout, agents)
   const placed = new Set(Object.keys(layout))
-  const edges = []
+  const raw = []
   for (const a of agents) {
     for (const manager of managersOf(a)) {
       if (manager === a.name) continue
@@ -237,31 +376,101 @@ export function computeEdges(layout, agents) {
       const rx = rx0 + CELL_W / 2
       const ry = ry0 + CELL_H / 2
       const vertical = Math.abs(ry - my) >= Math.abs(rx - mx)
-      let ax, ay, bx, by, s
-      if (vertical) {
-        s = ry > my ? 1 : -1
-        ax = mx
-        ay = my + (s * CELL_H) / 2
-        bx = rx
-        by = ry - (s * CELL_H) / 2
+      // The path runs report (a) -> manager (b); `s` is the travel direction,
+      // so the head at b points into the manager.
+      let from, to, s
+      if (st === 'direct') {
+        from = rectExit(rx, ry, mx, my)
+        to = rectExit(mx, my, rx, ry)
+        s = 1
+      } else if (vertical) {
+        s = my > ry ? 1 : -1
+        from = { x: rx, y: ry + (s * CELL_H) / 2 }
+        to = { x: mx, y: my - (s * CELL_H) / 2 }
       } else {
-        s = rx > mx ? 1 : -1
-        ax = mx + (s * CELL_W) / 2
-        ay = my
-        bx = rx - (s * CELL_W) / 2
-        by = ry
+        s = mx > rx ? 1 : -1
+        from = { x: rx + (s * CELL_W) / 2, y: ry }
+        to = { x: mx - (s * CELL_W) / 2, y: my }
       }
-      edges.push({
-        id: `${a.name}→${manager}`,
-        manager,
-        report: a.name,
-        d: edgePath(ax, ay, bx, by, vertical),
-        ah: arrowheadPath(bx, by, vertical, s),
-        mid: { x: (ax + bx) / 2, y: (ay + by) / 2 },
-      })
+      raw.push({ report: a.name, manager, from, to: { ...to, vertical, s } })
     }
   }
-  return edges
+  // Reports of one manager leaving the same side share a trunk (straight).
+  const groups = new Map()
+  for (const e of raw) {
+    const key = `${e.manager}|${e.to.vertical}|${e.to.s}`
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(e)
+  }
+  return raw.map((e) => {
+    const sibs = (groups.get(`${e.manager}|${e.to.vertical}|${e.to.s}`) || [])
+      .filter((o) => o !== e)
+      .map((o) => o.from)
+    const p = edgePath(st, e.from, e.to, sibs)
+    return {
+      id: `${e.report}→${e.manager}`,
+      manager: e.manager,
+      report: e.report,
+      d: p.d,
+      hit: p.hit || p.d,
+      ah: p.ah,
+      mid: p.mid,
+      angle: p.angle,
+    }
+  })
+}
+
+/**
+ * The two connect gestures. `add-report` is the bottom port (drag from a
+ * manager down to a report); `reports-to` is the top port (drag from a report
+ * up to its manager). Both write the same `reports-to-<manager>` tag on the
+ * report; only which tile is the drag SOURCE differs.
+ */
+export const CONNECT_MODES = ['add-report', 'reports-to']
+
+/**
+ * Who is the report and who is the manager once a connect drag drops on
+ * `target`? Returns null for anything that can't be a reporting line: no
+ * target, a self-drop, an unknown mode, or an info tile on either end (an info
+ * tile is not an org node). Shared by both ports so the rules cannot diverge.
+ */
+export function resolveConnect(mode, source, target) {
+  if (!source || !target || source === target) return null
+  if (isWidgetKey(source) || isWidgetKey(target)) return null
+  if (mode === 'add-report') return { manager: source, report: target }
+  if (mode === 'reports-to') return { manager: target, report: source }
+  return null
+}
+
+/**
+ * Draft line while a connect drag is in flight, drawn report -> manager like
+ * a committed wire so both ports read the same way: the arrowhead always sits
+ * at the MANAGER end. `(sx, sy)` is the source port, `(x, y)` the cursor.
+ * `head` names the end that carries the arrowhead ('source' | 'cursor').
+ * `style` is one of LINE_STYLES; the draft follows the selected one.
+ */
+export function connectDraftGeometry(mode, sx, sy, x, y, style = DEFAULT_LINE_STYLE) {
+  const managerIsSource = mode === 'add-report'
+  const from = managerIsSource ? { x, y } : { x: sx, y: sy } // report end
+  const to = managerIsSource ? { x: sx, y: sy } : { x, y } // manager end
+  const st = normalizeLineStyle(style)
+  const head = managerIsSource ? 'source' : 'cursor'
+  if (st === 'direct') {
+    const p = edgePath('direct', from, to)
+    return { d: p.d, ah: p.ah, head, angle: p.angle }
+  }
+  const s = to.y >= from.y ? 1 : -1
+  if (st === 'straight') {
+    const p = edgePath(st, from, { ...to, vertical: true, s })
+    return { d: p.d, ah: p.ah, head, angle: p.angle }
+  }
+  const k = Math.min(120, Math.max(30, Math.abs(to.y - from.y) * 0.4))
+  return {
+    d: `M ${from.x} ${from.y} C ${from.x} ${from.y + s * k}, ${to.x} ${to.y - s * k}, ${to.x} ${to.y}`,
+    ah: arrowheadPath(to.x, to.y, true, s),
+    head,
+    angle: s > 0 ? 90 : -90,
+  }
 }
 
 function blockCols(n) {
@@ -380,3 +589,476 @@ export function newcomerOrigin(name, layout, agents, meta) {
 /* GAP re-export so the chrome-budget unit test pins the contract in one
    place: ZONE_CHROME must fit inside the lattice gaps. */
 export { GAP_X, GAP_Y }
+
+/* ------------------------------------------------------------------ *
+ * Org chart arrange ("Arrange: Org chart").
+ *
+ * Pure and deterministic: the result depends only on the agent names, their
+ * reports-to tags and the info-tile cells, never on current positions or on
+ * input order, so arranging an arranged board changes nothing.
+ * ------------------------------------------------------------------ */
+
+/** Direct reports with no reports of their own wrap past this many. */
+export const ORG_FANOUT_ROW = 6
+/**
+ * The chart is at most this many columns wide, so every cell stays inside the
+ * column range the loader accepts (columns 0..COORD_LIMIT; a saved cell beyond
+ * it is treated as invalid on reload and moved to the origin). That bounds
+ * columns only. Rows are not wrapped: a tree that would pass the last column
+ * starts a further band of rows below, with one empty row between bands. The
+ * chart's height is the sum of the band heights (each band as tall as its
+ * tallest tree; a tree's height counts its reporting chain, a team wrapped
+ * under a chain, and leaf reports ORG_FANOUT_ROW to a row; inside a tree, when
+ * a manager's reports flow onto further rows, one empty row separates the rows
+ * they flow into), plus the empty rows between bands, plus the loner rows
+ * (ORG_LONER_ROW to a row) under one empty row, which is there only when the
+ * chart has a tree above them (a fleet with no reporting line at all starts
+ * its loners at row 0). It must stay within rows 0..COORD_LIMIT, or a reload
+ * moves the lowest tiles; a single level with enough direct reports or loners
+ * already passes that.
+ */
+export const ORG_CHART_COLS = COORD_LIMIT + 1
+/** Loners (no manager, no reports) fill rows of at most this many. */
+export const ORG_LONER_ROW = 8
+
+const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+
+/**
+ * Valid managers of each agent: the `reports-to-*` tags in tag order, minus
+ * self-reports and managers that are not agents. Keys: every agent name.
+ */
+function orgManagers(agents) {
+  const names = new Set(agents.map((a) => a.name))
+  const out = new Map()
+  for (const a of agents) {
+    const seen = new Set()
+    const list = []
+    for (const m of managersOf(a)) {
+      if (m === a.name || !names.has(m) || seen.has(m)) continue
+      seen.add(m)
+      list.push(m)
+    }
+    out.set(a.name, list)
+  }
+  return out
+}
+
+/**
+ * Agents that sit in a reporting loop (any strongly connected group of two or
+ * more, second managers included). Used for the arrange toast.
+ */
+export function orgLoopCount(agents) {
+  const mgrs = orgManagers(agents)
+  const names = [...mgrs.keys()].sort(byName)
+  const index = new Map()
+  const low = new Map()
+  const onStack = new Set()
+  const stack = []
+  let counter = 0
+  let total = 0
+  // Iterative Tarjan: fleets are small, but a long chain must not blow the stack.
+  for (const root of names) {
+    if (index.has(root)) continue
+    const work = [{ v: root, i: 0 }]
+    index.set(root, counter)
+    low.set(root, counter++)
+    stack.push(root)
+    onStack.add(root)
+    while (work.length) {
+      const f = work[work.length - 1]
+      const outs = mgrs.get(f.v)
+      if (f.i < outs.length) {
+        const w = outs[f.i++]
+        if (!index.has(w)) {
+          index.set(w, counter)
+          low.set(w, counter++)
+          stack.push(w)
+          onStack.add(w)
+          work.push({ v: w, i: 0 })
+        } else if (onStack.has(w)) {
+          low.set(f.v, Math.min(low.get(f.v), index.get(w)))
+        }
+      } else {
+        work.pop()
+        if (work.length) {
+          const p = work[work.length - 1].v
+          low.set(p, Math.min(low.get(p), low.get(f.v)))
+        }
+        if (low.get(f.v) === index.get(f.v)) {
+          let size = 0
+          let w
+          do {
+            w = stack.pop()
+            onStack.delete(w)
+            size++
+          } while (w !== f.v)
+          if (size > 1) total += size
+        }
+      }
+    }
+  }
+  return total
+}
+
+/** Placement tree: primary parent per agent, cycles broken deterministically. */
+function orgTree(agents) {
+  const mgrs = orgManagers(agents)
+  const names = [...mgrs.keys()].sort(byName)
+  const parent = new Map(names.map((n) => [n, mgrs.get(n)[0] || null]))
+  const reportCount = new Map(names.map((n) => [n, 0]))
+  for (const n of names) {
+    const p = parent.get(n)
+    if (p) reportCount.set(p, reportCount.get(p) + 1)
+  }
+  // Every node has at most one parent, so each cycle is found by a plain walk.
+  const state = new Map()
+  for (const start of names) {
+    if (state.has(start)) continue
+    const path = []
+    let cur = start
+    while (cur && !state.has(cur)) {
+      state.set(cur, 1)
+      path.push(cur)
+      cur = parent.get(cur)
+    }
+    if (cur && state.get(cur) === 1) {
+      const cycle = path.slice(path.indexOf(cur))
+      cycle.sort((a, b) => reportCount.get(b) - reportCount.get(a) || byName(a, b))
+      parent.set(cycle[0], null)
+    }
+    for (const n of path) state.set(n, 2)
+  }
+  const children = new Map(names.map((n) => [n, []]))
+  for (const n of names) if (parent.get(n)) children.get(parent.get(n)).push(n)
+  for (const list of children.values()) list.sort(byName)
+  return { names, parent, children, mgrs }
+}
+
+/**
+ * Relative block for the subtree under `name` (the manager sits at row 0).
+ * `maxW` is the widest a block may be (in columns): a manager's reports that
+ * would not fit side by side flow onto further rows under it.
+ */
+function treeBlock(name, children, maxW) {
+  const kids = children.get(name)
+  if (!kids.length) return { w: 1, h: 1, cells: [[name, 0, 0]], rootC: 0, size: 1 }
+  const leaves = kids.filter((k) => !children.get(k).length)
+  const parts = []
+  if (leaves.length > ORG_FANOUT_ROW) {
+    for (const k of kids) if (children.get(k).length) parts.push(treeBlock(k, children, maxW))
+    const cells = leaves.map((n, i) => [n, i % ORG_FANOUT_ROW, Math.floor(i / ORG_FANOUT_ROW)])
+    parts.push({
+      w: ORG_FANOUT_ROW,
+      h: Math.ceil(leaves.length / ORG_FANOUT_ROW),
+      cells,
+      lo: 0,
+      hi: ORG_FANOUT_ROW - 1,
+      size: leaves.length,
+      wrapped: true,
+    })
+  } else {
+    for (const k of kids) parts.push(treeBlock(k, children, maxW))
+  }
+  let off = 0
+  let lo = Infinity
+  let hi = -Infinity
+  let bandTop = 0
+  let bandH = 0
+  let w = 0
+  let size = 1
+  const cells = []
+  for (const p of parts) {
+    // Reports that do not fit beside the previous ones start a new row band.
+    if (off > 0 && off + p.w > maxW) {
+      bandTop += bandH
+      bandH = 0
+      off = 0
+    }
+    // A subtree's own root column; a wrapped leaf block spans all its columns.
+    const pLo = p.wrapped ? p.lo : p.rootC
+    const pHi = p.wrapped ? p.hi : p.rootC
+    lo = Math.min(lo, off + pLo)
+    hi = Math.max(hi, off + pHi)
+    for (const [n, c, r] of p.cells) cells.push([n, c + off, r + 1 + bandTop])
+    off += p.w
+    w = Math.max(w, off)
+    bandH = Math.max(bandH, p.h + 1)
+    size += p.size
+  }
+  const h = bandTop + bandH
+  const rootC = Math.floor((lo + hi) / 2)
+  cells.push([name, rootC, 0])
+  // The leaf-block slot (when wrapped) has its own `rootC` unused; subtrees
+  // carry theirs. Width is the sum of the parts.
+  return { w: Math.max(w, 1), h, cells, rootC, size }
+}
+
+/**
+ * "Arrange: Org chart". A report sits one row below its (first) manager, the
+ * manager is centred over its reports, trees stand side by side, agents with
+ * no reporting line fill a block under the trees. Info tiles keep their cells
+ * and the chart moves as one rigid block to the first origin it fits.
+ * Returns a layout map like `arrangeByDept`. A report with two managers sits
+ * under the first (the second line is only drawn); a reporting loop is broken
+ * at its busiest member; a missing manager makes the report a root; more than
+ * ORG_FANOUT_ROW leaf reports wrap into rows.
+ */
+export function arrangeOrgChart(agents, meta, layout = null) {
+  const { names, parent, children, mgrs } = orgTree(agents)
+  const hasReports = new Set()
+  for (const n of names) for (const m of mgrs.get(n)) hasReports.add(m)
+  const roots = []
+  const loners = []
+  // A missing manager still marks the agent as part of the org (a root).
+  const tagged = new Set(
+    agents.filter((a) => managersOf(a).some((m) => m !== a.name)).map((a) => a.name)
+  )
+  for (const n of names) {
+    if (parent.get(n)) continue
+    if (tagged.has(n) || hasReports.has(n)) roots.push(n)
+    else loners.push(n)
+  }
+  const blocks = roots.map((n) => ({ n, b: treeBlock(n, children, ORG_CHART_COLS) }))
+  blocks.sort((x, y) => y.b.size - x.b.size || byName(x.n, y.n))
+  const chart = []
+  let off = 0
+  let rows = 0
+  let bandTop = 0
+  blocks.forEach(({ b }) => {
+    // Whole trees, never split: one that does not fit beside the previous
+    // trees starts a new band of rows below (one empty row between bands).
+    if (off > 0 && off + 1 + b.w > ORG_CHART_COLS) {
+      bandTop = rows + 1
+      off = 0
+    } else if (off > 0) {
+      off += 1
+    }
+    for (const [n, c, r] of b.cells) chart.push([n, c + off, r + bandTop])
+    off += b.w
+    rows = Math.max(rows, bandTop + b.h)
+  })
+  const lonerRow = blocks.length ? rows + 1 : 0
+  loners.sort(byName).forEach((n, i) => {
+    chart.push([n, i % ORG_LONER_ROW, lonerRow + Math.floor(i / ORG_LONER_ROW)])
+  })
+
+  const out = nonAgentEntries(layout, agents)
+  const taken = new Set(Object.values(out).map((p) => `${p.c},${p.r}`))
+  let oc = 0
+  let or_ = 0
+  if (taken.size) {
+    const ws = Object.values(out)
+    const maxC = Math.max(0, ...ws.map((p) => p.c))
+    const maxR = Math.max(0, ...ws.map((p) => p.r))
+    search: for (let r = 0; r <= maxR + 1; r++) {
+      for (let c = 0; c <= maxC + 1; c++) {
+        if (
+          chart.every(
+            ([, cc, rr]) =>
+              !taken.has(`${cc + c},${rr + r}`) && cc + c <= COORD_LIMIT && rr + r <= COORD_LIMIT
+          )
+        ) {
+          oc = c
+          or_ = r
+          break search
+        }
+      }
+    }
+  }
+  for (const [n, c, r] of chart) out[n] = { c: c + oc, r: r + or_ }
+  return out
+}
+
+/* ------------------------------------------------------------------ *
+ * Org-layout line router (Straight while the board is org-arranged).
+ *
+ * Every segment lies in a lattice gap: horizontal runs inside a row gap
+ * (GAP_Y tall), vertical runs inside a column gap (GAP_X wide); the only
+ * pieces that touch a tile are the two vertical stubs, which end on the
+ * report's top centre and the manager's bottom centre. So no segment can
+ * cross a tile rect, agent or info tile, whatever the layout.
+ *
+ *   report one row under its manager -> one bus in the row gap between them,
+ *     shared by all siblings of that manager;
+ *   anything else (second managers, loops, wrapped fan-out rows) -> up into
+ *     the gap above the report, sideways, a trunk up or down a neighbouring
+ *     column gap, then into the gap below the manager.
+ * Runs that share a channel get separate lanes (small offsets inside the free
+ * band of the gap, clear of TILE_KEEP_OUT) unless they belong to the same bus.
+ * ------------------------------------------------------------------ */
+
+/**
+ * Real rendered footprint of a tile beyond its cell, in px (numbers from
+ * AgentTile.vue and FleetGrid.vue): the avatar (48px + 2px borders) is centred
+ * on the left edge and hangs 26px out; the top port sits 4px above the tile
+ * with a 3px ring; the bottom port 7px below with the same ring. Each side
+ * carries 2px of clearance. Lines keep out of this rect on every tile except
+ * where a stub meets its own tile's top or bottom centre.
+ */
+export const TILE_KEEP_OUT = { left: 28, right: 2, top: 9, bottom: 12 }
+
+const CELL_PX_W = CELL_W + GAP_X
+const CELL_PX_H = CELL_H + GAP_Y
+const centreX = (c) => c * CELL_PX_W + CELL_W / 2
+const rowTop = (r) => r * CELL_PX_H
+const rowBottom = (r) => r * CELL_PX_H + CELL_H
+
+/** Lane spacing: runs closer than this along a channel share a lane only if one bus. */
+const LANE_MARGIN = 8
+
+export function routeOrgEdges(layout, agents) {
+  const edges = []
+  const seen = new Set()
+  for (const a of agents) {
+    const rp = layout[a.name]
+    if (!rp) continue
+    for (const manager of managersOf(a)) {
+      const mp = layout[manager]
+      if (manager === a.name || !mp) continue
+      const id = `${a.name}→${manager}`
+      if (seen.has(id)) continue
+      seen.add(id)
+      edges.push({ id, report: a.name, manager, rp, mp })
+    }
+  }
+  const lanes = new Map() // `${chan}|${key}` -> lane
+  const lane = (kind, idx, key, lo, hi) => {
+    const k = `${kind}${idx}|${key}`
+    let l = lanes.get(k)
+    if (!l) {
+      l = { kind, idx, key, lo, hi, slot: 0, n: 1, id: k }
+      lanes.set(k, l)
+    } else {
+      l.lo = Math.min(l.lo, lo)
+      l.hi = Math.max(l.hi, hi)
+    }
+    return l
+  }
+  for (const e of edges) {
+    const rx = centreX(e.rp.c)
+    const mx = centreX(e.mp.c)
+    e.rx = rx
+    e.mx = mx
+    const gA = e.rp.r - 1
+    const gB = e.mp.r
+    if (gA === gB) {
+      e.kind = 'bus'
+      if (rx !== mx) e.bus = lane('h', gB, `bus:${e.manager}`, Math.min(rx, mx), Math.max(rx, mx))
+    } else {
+      e.kind = 'trunk'
+      const k = e.mp.c > e.rp.c ? e.rp.c : e.rp.c - 1
+      const xT = k * CELL_PX_W + CELL_W + GAP_X / 2
+      e.k = k
+      const yAc = rowBottom(gA) + GAP_Y / 2
+      const yBc = rowBottom(gB) + GAP_Y / 2
+      e.a = lane('h', gA, `a:${e.id}`, Math.min(rx, xT), Math.max(rx, xT))
+      e.v = lane('v', k, `v:${e.id}`, Math.min(yAc, yBc), Math.max(yAc, yBc))
+      e.b = lane('h', gB, `bus:${e.manager}`, Math.min(xT, mx), Math.max(xT, mx))
+    }
+  }
+  // Greedy lane assignment per channel, in a fixed order.
+  const chans = new Map()
+  for (const l of lanes.values()) {
+    const c = `${l.kind}${l.idx}`
+    if (!chans.has(c)) chans.set(c, [])
+    chans.get(c).push(l)
+  }
+  for (const list of chans.values()) {
+    list.sort((x, y) => x.lo - y.lo || x.hi - y.hi || (x.key < y.key ? -1 : x.key > y.key ? 1 : 0))
+    const ends = []
+    for (const l of list) {
+      let i = ends.findIndex((hi) => l.lo > hi + LANE_MARGIN)
+      if (i < 0) i = ends.length
+      ends[i] = l.hi
+      l.slot = i
+    }
+    for (const l of list) l.n = ends.length
+  }
+  // Lanes live in the part of the gap that no tile part hangs into. The band is
+  // fixed by TILE_KEEP_OUT; when a channel carries more lanes than the band
+  // holds at a comfortable pitch, the lanes pack closer together rather than
+  // step out of the band (they never enter a keep-out rect).
+  const pos = (l) => {
+    const f = (l.slot + 1) / (l.n + 1)
+    if (l.kind === 'h') {
+      const lo = rowBottom(l.idx) + TILE_KEEP_OUT.bottom
+      const hi = rowBottom(l.idx) + GAP_Y - TILE_KEEP_OUT.top
+      return r2(lo + (hi - lo) * f)
+    }
+    const lo = l.idx * CELL_PX_W + CELL_W + TILE_KEEP_OUT.right
+    const hi = l.idx * CELL_PX_W + CELL_W + GAP_X - TILE_KEEP_OUT.left
+    return r2(lo + (hi - lo) * f)
+  }
+  return edges.map((e) => {
+    const top = rowTop(e.rp.r)
+    const bot = rowBottom(e.mp.r)
+    let pts
+    if (e.kind === 'bus') {
+      pts = e.bus
+        ? [[e.rx, top], [e.rx, pos(e.bus)], [e.mx, pos(e.bus)], [e.mx, bot]]
+        : [[e.rx, top], [e.mx, bot]]
+    } else {
+      const xT = pos(e.v)
+      pts = [
+        [e.rx, top], [e.rx, pos(e.a)], [xT, pos(e.a)],
+        [xT, pos(e.b)], [e.mx, pos(e.b)], [e.mx, bot],
+      ]
+    }
+    // Drop repeated points so every segment has length.
+    pts = pts.filter((p, i) => i === 0 || p[0] !== pts[i - 1][0] || p[1] !== pts[i - 1][1])
+    const cmd = (list) => list.map((p, i) => `${i ? 'L' : 'M'} ${p[0]} ${p[1]}`).join(' ')
+    const own = pts.length > 2 ? pts.slice(0, -1) : pts
+    const d = cmd(pts)
+    return {
+      id: e.id,
+      manager: e.manager,
+      report: e.report,
+      d,
+      hit: cmd(own),
+      ah: arrowheadPath(e.mx, bot, true, -1),
+      mid: { x: e.rx, y: r2((top + pts[1][1]) / 2) },
+      angle: -90,
+      routed: true,
+      points: pts.map(([x, y]) => ({ x, y })),
+    }
+  })
+}
+
+/** Distance from a point to a routed line's press area (its path without the arrowhead segment). */
+export function edgeDistance(edge, p) {
+  const pts = edge.points
+  if (!pts || pts.length < 2) return Infinity
+  const own = pts.length > 2 ? pts.slice(0, -1) : pts
+  let best = Infinity
+  for (let i = 0; i + 1 < own.length; i++) {
+    const a = own[i]
+    const b = own[i + 1]
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const len2 = dx * dx + dy * dy
+    const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0
+    best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)))
+  }
+  return best
+}
+
+/**
+ * The routed line to act on for a press at `p` (path coordinates): of the lines
+ * whose press area reaches `p` (within `reach`), the one whose drawn path is
+ * nearest. Packed lanes sit closer together than the press stroke is wide, so
+ * the browser's topmost hit is not always the line under the pointer. An exact
+ * tie goes to the line drawn later, as the browser would. Null when no routed
+ * line is in reach.
+ */
+export function nearestEdgeAt(edges, p, reach) {
+  let best = null
+  let bestD = Infinity
+  for (const e of edges) {
+    const d = edgeDistance(e, p)
+    if (d <= reach && d <= bestD) {
+      best = e
+      bestD = d
+    }
+  }
+  return best
+}
