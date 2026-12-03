@@ -5,7 +5,7 @@ import { clearBrowserGridState, resetServerGridPrefs } from './helpers/grid-pref
  * Grid org overlay e2e (trinity-enterprise#305).
  *
  * Departments (dept-* tags → derived zone frames) + reporting lines
- * (reports-to-* tags → manager→report arrows) over the Grid lattice.
+ * (reports-to-* tags → report→manager arrows) over the Grid lattice.
  * Runs against a live stack — `trinity-system` always exists, so the specs
  * create org facts via the tags API on it and clean up after themselves.
  */

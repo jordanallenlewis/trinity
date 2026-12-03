@@ -1,4 +1,4 @@
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useFleetGridStore } from '@/stores/fleetGrid'
 import { useNetworkStore } from '@/stores/network'
 import {
@@ -20,10 +20,16 @@ import {
   computeEdges,
   zoneAt,
   arrangeByDept,
+  arrangeOrgChart,
+  orgLoopCount,
+  managersOf,
   tidyByDept,
   newcomerOrigin,
   orgTagFits,
-  arrowheadPath,
+  resolveConnect,
+  connectDraftGeometry,
+  normalizeLineStyle,
+  LINE_STYLES,
 } from '@/utils/gridOrg'
 
 /**
@@ -46,6 +52,16 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
   const showZones = computed(() => gridStore.orgPrefs.zones !== false)
   const showLines = computed(() => gridStore.orgPrefs.lines !== false)
 
+  const lineStyle = computed(() => normalizeLineStyle(gridStore.orgPrefs.lineStyle))
+  function setLineStyle(style) {
+    if (LINE_STYLES.includes(style)) gridStore.setLineStyle(style)
+  }
+
+  // The board was arranged as an org chart (and not hand-arranged since by a
+  // classic arrange / reset). Straight lines then use the gap router.
+  const orgLayoutOn = computed(() => gridStore.orgPrefs.orgLayout === true)
+  const keepArranged = computed(() => orgLayoutOn.value && gridStore.orgPrefs.keepArranged === true)
+
   function toggleZones() {
     gridStore.setOrgPref('zones', !showZones.value)
   }
@@ -65,7 +81,9 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
   // draw outside the box) — pointermove never re-runs computeEdges.
   const wireLayer = computed(() => {
     if (!showLines.value) return null
-    const edges = computeEdges(layout.value, agents.value)
+    const edges = computeEdges(layout.value, agents.value, lineStyle.value, {
+      routed: orgLayoutOn.value,
+    })
     if (edges.length === 0 && !connecting.value) return null
     const b = layoutBBox(layout.value)
     const M = 200
@@ -124,7 +142,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     hoverEdge.value = e
   }
   function onEdgeLeave(e) {
-    if (hoverEdge.value && hoverEdge.value.id === e.id) hoverEdge.value = null
+    if (!e || (hoverEdge.value && hoverEdge.value.id === e.id)) hoverEdge.value = null
   }
   function edgeClass(e) {
     if (hoverEdge.value && hoverEdge.value.id === e.id) return 'hot'
@@ -132,21 +150,85 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     return e.manager === hoverAgent.value || e.report === hoverAgent.value ? 'hot' : 'dim'
   }
 
-  // --- connect drag (bottom port: manager → drop target becomes the report) ---
-  const connecting = ref(null) // { source, sx, sy, x, y }
+  // --- gesture lifecycle: every window-level drag ends on pointerup OR rolls
+  // back on pointercancel, the window losing focus, or Escape. ---
+  // Only the pointer that started the gesture steers, ends or cancels it: a
+  // second finger on the canvas must not move a block or end a draft.
+  function _bindGesture({ pointerId, move, up, cancel }) {
+    const mine = (fn) => (e) => {
+      if (e.pointerId === pointerId) fn(e)
+    }
+    // A mouse move that reports no button held means the release happened where
+    // the page never saw it (a native menu, outside the window): the gesture
+    // is over, and it is cancelled, never committed.
+    const onMove = mine((e) => {
+      if (e.pointerType === 'mouse' && e.buttons === 0) cancel()
+      else move(e)
+    })
+    const onUp = mine(up)
+    const onPointerCancel = mine(cancel)
+    const onBlur = () => cancel()
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') cancel()
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onPointerCancel)
+    window.addEventListener('blur', onBlur)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onPointerCancel)
+      window.removeEventListener('blur', onBlur)
+      window.removeEventListener('keydown', onKey)
+    }
+  }
+
+  // --- connect drag. Two ports, one write, arrows always report → manager:
+  //   'add-report' (bottom port): source is the manager, the drop target
+  //                 becomes its report;
+  //   'reports-to' (top port): source is the report, the drop target becomes
+  //                 its manager. ---
+  const connecting = ref(null) // { source, mode, sx, sy, x, y }
   const connectTarget = ref(null)
   let _connectRaf = 0
   let _connectEv = null
+  let _connectUnbind = null
 
-  function startConnect(name, e) {
+  function _endConnectGesture() {
+    if (_connectUnbind) _connectUnbind()
+    _connectUnbind = null
+    if (_connectRaf) {
+      cancelAnimationFrame(_connectRaf)
+      _connectRaf = 0
+    }
+  }
+
+  /** Abandon the in-flight connect: no tag write, no draft line left behind. */
+  function cancelConnect() {
+    _endConnectGesture()
+    connecting.value = null
+    connectTarget.value = null
+  }
+
+  function startConnect(name, e, mode = 'add-report') {
+    if (e.button > 0) return // only the primary button / a touch starts a drag
     const p = layout.value[name]
     if (!p || !canvasEl.value) return
     const [x, y] = cellXY(p.c, p.r)
     const [wx, wy] = _worldPoint(e)
-    connecting.value = { source: name, sx: x + CELL_W / 2, sy: y + CELL_H, x: wx, y: wy }
+    connecting.value = {
+      source: name,
+      mode,
+      sx: x + CELL_W / 2,
+      sy: mode === 'reports-to' ? y : y + CELL_H,
+      x: wx,
+      y: wy,
+    }
     hoverAgent.value = null
-    window.addEventListener('pointermove', onConnectMove)
-    window.addEventListener('pointerup', onConnectUp, { once: true })
+    _endConnectGesture()
+    _connectUnbind = _bindGesture({ pointerId: e.pointerId, move: onConnectMove, up: onConnectUp, cancel: cancelConnect })
   }
 
   function onConnectMove(e) {
@@ -163,56 +245,115 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     const el = document.elementFromPoint(e.clientX, e.clientY)
     const tile = el && el.closest ? el.closest('.gv-tile') : null
     const name = tile ? tile.dataset.agent : null
-    connectTarget.value = name && name !== connecting.value.source ? name : null
+    connectTarget.value = resolveConnect(connecting.value.mode, connecting.value.source, name)
+      ? name
+      : null
   }
 
-  async function onConnectUp() {
-    window.removeEventListener('pointermove', onConnectMove)
-    if (_connectRaf) {
-      cancelAnimationFrame(_connectRaf)
-      _connectRaf = 0
-    }
+  /** The tile under a pointer event's own coordinates, if it is a valid target. */
+  function _targetAt(c, e) {
+    if (!e || typeof e.clientX !== 'number') return connectTarget.value
+    const el = document.elementFromPoint(e.clientX, e.clientY)
+    const tile = el && el.closest ? el.closest('.gv-tile') : null
+    const name = tile ? tile.dataset.agent : null
+    return resolveConnect(c.mode, c.source, name) ? name : null
+  }
+
+  async function onConnectUp(e) {
+    _endConnectGesture()
     const c = connecting.value
-    const target = connectTarget.value
+    // The drop target comes from where the button was released, not from the
+    // last tile hovered a moment earlier.
+    const target = c ? _targetAt(c, e) : null
     connecting.value = null
     connectTarget.value = null
     if (!c || !target) return
-    if (!orgTagFits(REPORTS_PREFIX, c.source)) {
+    await commitConnect(c.mode, c.source, target)
+  }
+
+  /** The one write both ports (and the keyboard path) end in. */
+  async function commitConnect(mode, source, target) {
+    const link = resolveConnect(mode, source, target)
+    if (!link) return
+    const { manager, report } = link
+    if (!orgTagFits(REPORTS_PREFIX, manager)) {
       _toast(
-        `Can’t link: "${REPORTS_PREFIX}${c.source}" exceeds the 50-character tag limit. Rename the manager agent shorter, or manage this line from the agent’s tags.`,
+        `Can’t link: "${REPORTS_PREFIX}${manager}" exceeds the 50-character tag limit. Rename the manager agent shorter, or manage this line from the agent’s tags.`,
         { type: 'error' }
       )
       return
     }
     try {
-      const { previous } = await networkStore.addReportsTo(target, c.source)
-      _toast(`${target} now reports to ${c.source}`, {
-        undo: () => networkStore.setAgentTags(target, previous),
+      const { previous, next } = await networkStore.addReportsTo(report, manager)
+      if (previous === next) {
+        _toast(`${report} already reports to ${manager}`)
+        return
+      }
+      _toast(`${report} now reports to ${manager}`, {
+        undo: () => networkStore.setAgentTags(report, previous),
       })
     } catch (e) {
       _toast(
-        `Couldn’t save the reporting line (${e?.response?.status || 'network error'}). You need owner access to ${target} — retry after checking.`,
+        `Couldn’t save the reporting line (${e?.response?.status || 'network error'}). You need owner access to ${report} — retry after checking.`,
         { type: 'error' }
       )
     }
   }
 
+  // --- keyboard connect: Enter/Space on a port arms it, Enter/Space on a tile
+  // completes it, Escape cancels. Same write as the pointer drag. ---
+  const keyConnect = ref(null) // { source, mode }
+
+  function _onKeyConnectEsc(e) {
+    if (e.key === 'Escape') cancelKeyConnect()
+  }
+  function armConnect(name, mode) {
+    if (keyConnect.value && keyConnect.value.source === name && keyConnect.value.mode === mode) {
+      cancelKeyConnect()
+      return
+    }
+    keyConnect.value = { source: name, mode }
+    window.addEventListener('keydown', _onKeyConnectEsc)
+  }
+  function cancelKeyConnect() {
+    keyConnect.value = null
+    window.removeEventListener('keydown', _onKeyConnectEsc)
+  }
+  /** Returns true when the key press was consumed as a connect pick. */
+  async function pickConnect(target) {
+    const k = keyConnect.value
+    if (!k) return false
+    if (!resolveConnect(k.mode, k.source, target)) return true // self / info tile: stay armed
+    cancelKeyConnect()
+    await commitConnect(k.mode, k.source, target)
+    return true
+  }
+  const keyConnectHint = computed(() => {
+    const k = keyConnect.value
+    if (!k) return ''
+    return k.mode === 'reports-to'
+      ? `Choose who ${k.source} reports to: Tab to an agent tile and press Enter. Escape cancels.`
+      : `Choose an agent that reports to ${k.source}: Tab to an agent tile and press Enter. Escape cancels.`
+  })
+
   const connectDraft = computed(() => {
     const c = connecting.value
     if (!c) return null
-    const s = c.y >= c.sy ? 1 : -1
-    const k = Math.min(120, Math.max(30, Math.abs(c.y - c.sy) * 0.4))
-    return {
-      d: `M ${c.sx} ${c.sy} C ${c.sx} ${c.sy + s * k}, ${c.x} ${c.y - s * k}, ${c.x} ${c.y}`,
-      ah: arrowheadPath(c.x, c.y, true, s),
-    }
+    return connectDraftGeometry(c.mode, c.sx, c.sy, c.x, c.y, lineStyle.value)
+  })
+
+  /** Live pill text for the in-flight drag, e.g. "a will report to b". */
+  const connectPill = computed(() => {
+    const c = connecting.value
+    const link = c && connectTarget.value ? resolveConnect(c.mode, c.source, connectTarget.value) : null
+    return link ? `${link.report} will report to ${link.manager}` : ''
   })
 
   async function removeEdge(e) {
     try {
       const { previous } = await networkStore.removeReportsTo(e.report, e.manager)
       hoverEdge.value = null
-      _toast(`Removed reporting line ${e.manager} → ${e.report}`, {
+      _toast(`Removed reporting line ${e.report} → ${e.manager}`, {
         undo: () => networkStore.setAgentTags(e.report, previous),
       })
     } catch (err) {
@@ -272,6 +413,22 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
   let zdStartY = 0
   let _zoneRaf = 0
   let _zoneEv = null
+  let _zoneUnbind = null
+
+  function _endZoneGesture() {
+    if (_zoneUnbind) _zoneUnbind()
+    _zoneUnbind = null
+    if (_zoneRaf) {
+      cancelAnimationFrame(_zoneRaf)
+      _zoneRaf = 0
+    }
+  }
+
+  /** Abandon the block move: the tiles go back, nothing is written. */
+  function cancelZoneDrag() {
+    _endZoneGesture()
+    zoneDrag.value = null
+  }
 
   function zoneStyle(z) {
     const style = {
@@ -289,6 +446,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
   }
 
   function startZoneDrag(z, e) {
+    if (e.button > 0) return // only the primary button / a touch starts a drag
     if (draggingName.value || connecting.value || zoneDrag.value) return
     const members = agents.value
       .filter((a) => deptOf(a, meta.value) === z.dept && layout.value[a.name])
@@ -307,8 +465,8 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
       valid: true,
     }
     hoverAgent.value = null
-    window.addEventListener('pointermove', onZoneDragMove)
-    window.addEventListener('pointerup', onZoneDragUp, { once: true })
+    _endZoneGesture()
+    _zoneUnbind = _bindGesture({ pointerId: e.pointerId, move: onZoneDragMove, up: onZoneDragUp, cancel: cancelZoneDrag })
   }
 
   function _zoneTargetsValid(zd, dc, dr) {
@@ -346,18 +504,14 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
   }
 
   function onZoneDragUp() {
-    window.removeEventListener('pointermove', onZoneDragMove)
-    if (_zoneRaf) {
-      cancelAnimationFrame(_zoneRaf)
-      _zoneRaf = 0
-    }
+    _endZoneGesture()
     const zd = zoneDrag.value
     zoneDrag.value = null
     if (!zd || (zd.dc === 0 && zd.dr === 0)) return
     // Re-validate at drop — the layout may have changed mid-drag (roster
     // sync, newcomer placement). A stale ok is never committed.
     if (_zoneTargetsValid(zd, zd.dc, zd.dr)) {
-      gridStore.moveTiles(zd.members, zd.dc, zd.dr)
+      moveBlockManual(zd.members, zd.dc, zd.dr)
     }
   }
 
@@ -378,6 +532,100 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     gridStore.applyLayout(arrangeByDept(agents.value, meta.value))
     if (fitView) requestAnimationFrame(() => fitView())
   }
+
+  // --- Arrange: Org chart + Keep arranged ---
+  const _orgSnapshot = () => ({
+    layout: { ...layout.value },
+    patch: {
+      lineStyle: normalizeLineStyle(gridStore.orgPrefs.lineStyle),
+      orgLayout: gridStore.orgPrefs.orgLayout === true,
+      keepArranged: gridStore.orgPrefs.keepArranged === true,
+    },
+  })
+
+  function arrangeOrgNow() {
+    const before = _orgSnapshot()
+    gridStore.commitBoard(arrangeOrgChart(agents.value, meta.value, layout.value), {
+      lineStyle: 'straight',
+      orgLayout: true,
+    })
+    const loops = orgLoopCount(agents.value)
+    const loopNote = loops ? ` — ${loops} agent${loops === 1 ? '' : 's'} in a reporting loop` : ''
+    // One Undo: layout, line style and Keep arranged state together.
+    _toast(`Arranged as an org chart${loopNote}`, {
+      undo: () => gridStore.commitBoard(before.layout, before.patch),
+    })
+    if (fitView) requestAnimationFrame(() => fitView())
+  }
+
+  function toggleKeepArranged() {
+    if (!orgLayoutOn.value) return
+    const before = _orgSnapshot()
+    if (keepArranged.value) {
+      gridStore.setOrgState({ keepArranged: false })
+      _toast('Keep arranged is off', {
+        undo: () => gridStore.commitBoard(before.layout, before.patch),
+      })
+      return
+    }
+    gridStore.commitBoard(arrangeOrgChart(agents.value, meta.value, layout.value), {
+      keepArranged: true,
+    })
+    _toast('Keep arranged is on: the chart re-arranges when reporting lines change', {
+      undo: () => gridStore.commitBoard(before.layout, before.patch),
+    })
+    if (fitView) requestAnimationFrame(() => fitView())
+  }
+
+  /** A hand move (drag or keyboard) while Keep arranged is on switches it off. */
+  function moveTileManual(name, c, r) {
+    if (!keepArranged.value) {
+      gridStore.moveTile(name, c, r)
+      return
+    }
+    const before = _orgSnapshot()
+    gridStore.moveTile(name, c, r)
+    gridStore.setOrgState({ keepArranged: false })
+    _toast('Keep arranged turned off because you moved a tile', {
+      undo: () => gridStore.commitBoard(before.layout, before.patch),
+    })
+  }
+
+  /** A department block move while Keep arranged is on switches it off, like a tile move. */
+  function moveBlockManual(members, dc, dr) {
+    if (!keepArranged.value) {
+      gridStore.moveTiles(members, dc, dr)
+      return
+    }
+    const before = _orgSnapshot()
+    gridStore.moveTiles(members, dc, dr)
+    gridStore.setOrgState({ keepArranged: false })
+    _toast('Keep arranged turned off because you moved a department', {
+      undo: () => gridStore.commitBoard(before.layout, before.patch),
+    })
+  }
+
+  // Re-arrange when the roster or any reports-to tag changes (connect gesture,
+  // wire removal, new or deleted agent). Reads the UNFILTERED roster, so the
+  // type-to-filter never moves a tile. An empty roster means "not loaded yet".
+  const _orgSignature = computed(() =>
+    agents.value
+      .map((a) => `${a.name}:${managersOf(a).join(',')}`)
+      .sort()
+      .join('\n')
+  )
+  watch(_orgSignature, () => {
+    if (!keepArranged.value || agents.value.length === 0) return
+    const next = arrangeOrgChart(agents.value, meta.value, layout.value)
+    const same =
+      Object.keys(next).every(
+        (k) => layout.value[k] && layout.value[k].c === next[k].c && layout.value[k].r === next[k].r
+      ) && agents.value.every((a) => layout.value[a.name])
+    if (!same) {
+      gridStore.commitBoard(next)
+      if (fitView) requestAnimationFrame(() => fitView())
+    }
+  })
 
   /** Zone-aware Tidy; returns false when zones are off/empty (caller falls
    *  back to the classic global tidy). */
@@ -447,25 +695,15 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
 
   /** Roster changed mid-gesture: drop every in-flight org drag. */
   function cancelOrgDrags() {
-    if (connecting.value) {
-      window.removeEventListener('pointermove', onConnectMove)
-      connecting.value = null
-      connectTarget.value = null
-    }
-    if (zoneDrag.value) {
-      window.removeEventListener('pointermove', onZoneDragMove)
-      zoneDrag.value = null
-    }
+    if (connecting.value || _connectUnbind) cancelConnect()
+    if (zoneDrag.value || _zoneUnbind) cancelZoneDrag()
     dropZone.value = null
+    cancelKeyConnect()
   }
 
   function destroy() {
     cancelOrgDrags()
-    window.removeEventListener('pointerup', onConnectUp)
-    window.removeEventListener('pointerup', onZoneDragUp)
     clearTimeout(_toastTimer)
-    if (_connectRaf) cancelAnimationFrame(_connectRaf)
-    if (_zoneRaf) cancelAnimationFrame(_zoneRaf)
   }
 
   return {
@@ -474,12 +712,15 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     showLines,
     toggleZones,
     toggleLines,
+    lineStyle,
+    setLineStyle,
     // derived
     meta,
     deptByAgent,
     zones,
     wireLayer,
     connectDraft,
+    connectPill,
     zoneSockets,
     // hover / drag state
     hoverAgent,
@@ -495,12 +736,22 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     onEdgeLeave,
     edgeClass,
     startConnect,
+    armConnect,
+    cancelKeyConnect,
+    pickConnect,
+    keyConnect,
+    keyConnectHint,
     removeEdge,
     trackDropZone,
     commitDrop,
     startZoneDrag,
     zoneStyle,
     arrangeNow,
+    arrangeOrgNow,
+    orgLayoutOn,
+    keepArranged,
+    toggleKeepArranged,
+    moveTileManual,
     tidyZones,
     newcomerOriginFor,
     // new department / assign mode
