@@ -626,3 +626,27 @@ edits:
     removes: 0
     adds: 64
     reason: Shared helper for grid specs that need two tiles on a live stack that only has one agent.
+
+  - path: src/backend/services/monitoring_service.py
+    kind: carried
+    marker: "stuck_threshold_s: int = 1800"
+    marker: "timedelta(seconds=stuck_threshold_s)"
+    marker: "stuck_threshold_s=config.stuck_execution_threshold"
+    removes: 3
+    adds: 4
+    reason: "Upstream candidate, carried until it is sent upstream: the business health check uses stuck_execution_threshold, not a fixed 30 minutes. Matches homeserver/patches/stuck-threshold.py byte for byte."
+
+  - path: tests/unit/test_stuck_execution_threshold.py
+    kind: carried
+    marker: "test_running_45_min_is_not_stuck_when_threshold_is_3600"
+    marker: "test_perform_health_check_passes_configured_threshold"
+    removes: 0
+    adds: 213
+    reason: "Upstream candidate, carried until it is sent upstream: the tests for the stuck threshold change in monitoring_service.py above. It goes when the change does."
+
+  - path: tests/unit/test_monitoring_dormant_skip.py
+    kind: carried
+    marker: "async def fake_business(name, _timeout, stuck_threshold_s=1800)"
+    removes: 1
+    adds: 1
+    reason: "Upstream candidate, carried until it is sent upstream: the fake business check takes the new stuck_threshold_s argument."
