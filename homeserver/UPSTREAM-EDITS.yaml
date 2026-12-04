@@ -336,7 +336,7 @@ edits:
     kind: fork
     marker: "determinity:brand"
     removes: 7
-    adds: 44
+    adds: 37
     reason: Upstream's Workspace branding test, with the name and mark checks pointed at the brand config; the light/dark mark rules it checks are unchanged, and each mark file is tied to its own ground.
 
   - path: src/frontend/src/components/portal/PortalSidebar.vue
