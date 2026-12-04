@@ -972,6 +972,7 @@ async def set_agent_runtime(
     import asyncio
 
     from services.agent_service import recreate_container_with_updated_config
+    from services.agent_service.lifecycle import persist_switched_runtime
     from services.docker_service import (
         execute_command_in_container,
         get_agent_runtime,
@@ -1068,6 +1069,9 @@ async def set_agent_runtime(
                         f"undone; the agent runs {previous} again."
                     ),
                 )
+        # Record the switch where a rebuild of a removed container reads it.
+        persisted = await persist_switched_runtime(
+            agent_name, runtime, model)
 
     await platform_audit_service.log(
         event_type=AuditEventType.CONFIGURATION,
@@ -1084,6 +1088,7 @@ async def set_agent_runtime(
             "runtime": runtime,
             "model": model,
             "shared_codex_auth": bool(binds),
+            "recorded_in_template": persisted,
         },
     )
     return {

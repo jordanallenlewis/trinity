@@ -1705,6 +1705,62 @@ async def _read_template_yaml_from_volume(agent_name: str) -> dict:
         return {}
 
 
+# Run in a throwaway container with the workspace volume rw: rewrite the
+# `runtime:` block of template.yaml. A missing or unparseable file is left
+# alone (the exit code says so), so the read in recreate_missing_container
+# keeps its defaults.
+_PERSIST_RUNTIME_SCRIPT = (
+    "import sys, yaml\n"
+    "p = '/home/developer/template.yaml'\n"
+    "try:\n"
+    "    data = yaml.safe_load(open(p))\n"
+    "except Exception:\n"
+    "    sys.exit(3)\n"
+    "if not isinstance(data, dict):\n"
+    "    sys.exit(3)\n"
+    "rt, model = sys.argv[1], sys.argv[2]\n"
+    "cfg = {'type': rt}\n"
+    "if model:\n"
+    "    cfg['model'] = model\n"
+    "data['runtime'] = cfg\n"
+    "yaml.safe_dump(data, open(p, 'w'), sort_keys=False)\n"
+)
+
+
+async def persist_switched_runtime(
+    agent_name: str, runtime: str, model: Optional[str]
+) -> bool:
+    """Record a runtime switch in the workspace volume's `template.yaml`, the
+    one place `recreate_missing_container` reads the runtime from.
+
+    The switch recreates the container but writes no DB row, so without this a
+    switched agent whose container is later removed comes back on its
+    creation-time runtime. Returns True when the file was updated; False
+    (logged, never raised) when it could not be.
+
+    The shared Codex auth mount is deliberately NOT recorded: `template.yaml`
+    is agent-writable, so a flag read from it would let an agent grant itself
+    the mount. A rebuilt codex agent gets the mount back only by the admin
+    repeating the switch with `shared_codex_auth`.
+    """
+    try:
+        await containers_run(
+            "trinity-agent-base:latest",
+            command=["python3", "-c", _PERSIST_RUNTIME_SCRIPT,
+                     runtime, model or ""],
+            volumes={_workspace_volume_name(agent_name): {"bind": "/home/developer", "mode": "rw"}},
+            remove=True,
+            network_disabled=True,
+        )
+        return True
+    except Exception as e:  # noqa: BLE001 — the switch itself already succeeded
+        logger.warning(
+            "Could not record the runtime switch in %s's template.yaml: %s",
+            agent_name, type(e).__name__,
+        )
+        return False
+
+
 async def recreate_missing_container(agent_name: str):
     """Rebuild a container for an existing agent that has **no** container —
     the soft-delete recovery gap (#1559).
