@@ -346,6 +346,22 @@ existing agent between `claude-code` and `codex` (`gemini-cli` refused for now).
   is agent-writable); repeat the switch with `shared_codex_auth` after a
   rebuild. Switching back removes the shared `auth.json` link from CODEX_HOME
   at the next start.
+- **Guardrails on Codex (1c):** the Claude hooks do not run, so the Codex
+  runtime puts command shims first on PATH (`hooks/codex-shim.py`, stubs written
+  by `codex_guardrails.write_shims` each turn): commands the baseline denies
+  (force push, root deletion, remote script into a shell, ...) exit 126 and are
+  logged to the guardrails log, and the common file readers refuse the baseline
+  `path_deny` paths. It covers commands found through PATH, not one called by
+  absolute path; the container is the boundary. Whether `codex exec` honours
+  exec-policy `forbidden` rules is not verified, so the shim is the mechanism.
+  Approval policy is `never` and web search is never enabled. Every output path
+  (JSONL stream, stderr, the `-o` file, the final message) is scanned with the
+  sanitizer plus the baseline `credential_patterns`. A turn that passes the
+  guardrails tool-call cap (`max_turns_chat` / `max_turns_task`, or the task's
+  `max_turns`) is killed and answered 422. A switch to codex is refused with 409
+  for an agent whose `disallowed_tools` names anything but `WebSearch`. Network
+  egress is the host's fence. Protected paths are refused at the shim, not
+  unmounted: the shared `auth.json` stays rw for Codex itself.
 - **Model:** `model` must be a plain model id (422 otherwise). A Codex turn
   without a per-turn model uses the pinned one (`-m`), as Claude turns already do.
 - **Shared Codex auth:** with `shared_codex_auth` (codex only), the backend's
