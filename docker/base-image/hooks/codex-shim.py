@@ -26,9 +26,12 @@ log and exits 126 without running anything. No match runs the real command
 Fail-closed on a config that cannot be read at all: a denied-by-default shim
 that lets every command through would be a silent off switch, so it exits 126.
 
-This is the Codex half of a cooperative guardrail, with the same reach as the
-hooks it replaces: it covers commands resolved through PATH, not one called by
-absolute path. The container is the boundary.
+This is the Codex half of a cooperative guardrail. It covers commands resolved
+through PATH and nothing else. Known gaps, by design: a command called by
+absolute path (`/usr/bin/cat`), a reader with no shim (`python3 -c
+"open(...)"`, `dd if=` aside, any interpreter or binary not listed below), and a
+shell that rebuilds PATH. The agent user can also write the shim stubs and the
+guardrails log, so neither is tamper-proof. The container is the boundary.
 """
 import fnmatch
 import json
@@ -102,10 +105,17 @@ def _shell_command(args):
     return None
 
 
-def _normalise(path):
+def _normalise(path, cwd=None):
+    """Absolute form of a file argument. A relative path is resolved against
+    the directory the command runs in (`cd dir && cat file`), not HOME."""
     expanded = os.path.expanduser(path)
     if not os.path.isabs(expanded):
-        expanded = os.path.join(HOME, expanded)
+        if cwd is None:
+            try:
+                cwd = os.getcwd()
+            except OSError:
+                cwd = HOME
+        expanded = os.path.join(cwd, expanded)
     return os.path.normpath("/" + expanded.lstrip("/"))
 
 
