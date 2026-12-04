@@ -849,6 +849,25 @@ async def set_agent_guardrails(
         raise HTTPException(status_code=404, detail="Agent not found")
 
     cleaned = _validate_guardrails_payload(body)
+    # Codex 1c: on an agent already running codex, a disallowed tool Codex has
+    # no toggle for would be stored and silently not enforced. Refuse it the
+    # way the runtime switch does.
+    try:
+        runtime = container.labels.get("trinity.agent-runtime") or ""
+    except Exception:
+        runtime = ""
+    if runtime == "codex":
+        unenforceable = [t for t in (cleaned.get("disallowed_tools") or [])
+                         if t not in _CODEX_ENFORCED_DISALLOWED]
+        if unenforceable:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "disallowed_tools cannot be enforced on the codex runtime: "
+                    f"{', '.join(str(t) for t in unenforceable)}. Switch the agent "
+                    "back to its Claude runtime first, or leave them out."
+                ),
+            )
     # trinity-enterprise#341: the stored tool-access profile is kept (never
     # taken from the body), and once one is stored the tool list belongs to it.
     from services.agent_service.tool_access import apply_guardrails_put
