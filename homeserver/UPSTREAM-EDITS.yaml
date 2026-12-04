@@ -775,7 +775,7 @@ edits:
     kind: carried
     marker: "### 40.2 Post-Creation Runtime Switch (Determinity)"
     removes: 2
-    adds: 54
+    adds: 65
     reason: "Upstream candidate, carried with the runtime switch: its requirement (40.2), and the out-of-scope line that named it now points there."
 
   - path: docs/memory/architecture/api-endpoints.md
