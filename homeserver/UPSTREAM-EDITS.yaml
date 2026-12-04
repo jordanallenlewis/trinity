@@ -679,6 +679,20 @@ edits:
     adds: 12
     reason: "Upstream candidate, carried with the runtime switch: check_api_key_env_matches resolves the container's runtime the way the recreate does (AGENT_RUNTIME env, then the trinity.agent-runtime label) and, for a non-Claude runtime, only requires that no Claude token is present. Without it an agent switched off Claude that keeps its subscription row is recreated on every start."
 
+  - path: tests/unit/test_2186_start_stopped_agent_recreate.py
+    kind: carried
+    marker: "        \"routers/agent_config.py\",                   # runtime switch: require_running=False + preserve_run_state (a stopped agent stays stopped)"
+    removes: 0
+    adds: 1
+    reason: "Carried with the runtime switch: the switch route is a new recreate caller, decided deliberately (require_running=False with preserve_run_state, so a stopped agent stays stopped), so the audited caller set names it."
+
+  - path: tests/unit/test_ent819_no_platform_links_in_home.py
+    kind: carried
+    marker: "    \"docker/base-image/startup.sh\": ("
+    removes: 1
+    adds: 9
+    reason: "Carried with the shared Codex auth: startup.sh links CODEX_HOME/auth.json to the shared mount outside the home (codex runtime with the mount only). Download and preview refusing that credential link is the wanted outcome; the allowance names the reason."
+
   - path: src/backend/services/agent_service/crud.py
     kind: carried
     marker: "'trinity.runtime': config.runtime or 'claude-code',"
