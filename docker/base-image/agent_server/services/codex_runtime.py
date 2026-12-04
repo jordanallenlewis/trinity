@@ -1173,6 +1173,10 @@ class CodexRuntime(AgentRuntime):
         # Codex 1c: a denied command fails and never waits for a prompt. No
         # `--search` is ever added, so web search stays off.
         cmd += ["-c", 'approval_policy="never"']
+        # Codex 1c: model commands run in a login shell by default, and a login
+        # bash rebuilds PATH from /etc/profile, which drops the shim directory
+        # (every shim bypassed). Non-login shells keep the PATH set below.
+        cmd += ["-c", "allow_login_shell=false"]
         # Exec-level flags belong to `codex exec`, NOT to the `resume`
         # sub-subcommand. In codex 0.139.0, `exec resume [OPTIONS] [SESSION_ID]
         # [PROMPT]` has a NARROWER option set and rejects -C/--sandbox/--json/-o
@@ -1310,6 +1314,8 @@ class CodexRuntime(AgentRuntime):
         shim_dir = codex_guardrails.write_shims(
             codex_home.rstrip("/") + "-shims", python=sys.executable)
         env = codex_guardrails.shim_env(env, shim_dir)
+        # Exact values of the (shared) auth.json tokens, for the leak scan.
+        auth_secret_values = codex_guardrails.auth_secrets(codex_home)
 
         metadata = ExecutionMetadata()
         metadata.context_window = self.get_context_window(model)
@@ -1414,13 +1420,22 @@ class CodexRuntime(AgentRuntime):
                     if not line:
                         break
                     try:
-                        sanitized = codex_guardrails.leak_scan(sanitize_subprocess_line(line))
+                        # Parse the raw line first, then redact the parsed
+                        # values: redacting the raw text can break the JSON
+                        # (`TOKEN=x cmd` in a command), and a dropped line is a
+                        # tool call the cap never counts.
                         try:
-                            event = json.loads(sanitized.strip())
+                            event = json.loads(line.strip())
                         except json.JSONDecodeError:
-                            continue
+                            sanitized = codex_guardrails.leak_scan(
+                                sanitize_subprocess_line(line), secrets=auth_secret_values)
+                            try:
+                                event = json.loads(sanitized.strip())
+                            except json.JSONDecodeError:
+                                continue
                         if isinstance(event, dict):
-                            event = sanitize_dict(event)
+                            event = codex_guardrails.leak_scan_obj(
+                                sanitize_dict(event), secrets=auth_secret_values)
                             raw_messages.append(event)
                             try:
                                 registry.publish_log_entry(execution_id, event)
@@ -1486,7 +1501,8 @@ class CodexRuntime(AgentRuntime):
                 pgid=process_pgid, execution_tag=execution_id,
             )
             stderr = "".join(stderr_lines)
-            return (codex_guardrails.leak_scan(stderr) if stderr else stderr), return_code
+            return (codex_guardrails.leak_scan(stderr, secrets=auth_secret_values)
+                    if stderr else stderr), return_code
 
         # The lock-serialized chat path uses the bounded single-worker executor;
         # the concurrent /api/task path uses the loop's default executor so
@@ -1573,7 +1589,9 @@ class CodexRuntime(AgentRuntime):
             # -o file is authoritative; JSONL parts are the fallback.
             result_text = _read_and_consume_result_file(result_file, codex_home)
             response_text = _finalize_codex_response(result_text, response_parts)
-            response_text = codex_guardrails.leak_scan(response_text)
+            response_text = codex_guardrails.leak_scan(
+                response_text,
+                secrets=auth_secret_values + codex_guardrails.auth_secrets(codex_home))
 
             tool_use_count = len([e for e in execution_log if e.type == "tool_use"])
             metadata.tool_count = tool_use_count

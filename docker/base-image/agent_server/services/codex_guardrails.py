@@ -61,15 +61,78 @@ def _credential_regexes(guardrails: Optional[dict] = None) -> List["re.Pattern"]
     return out
 
 
-def leak_scan(text: str, guardrails: Optional[dict] = None) -> str:
-    """Redact credentials from `text`: the platform sanitizer, then every
-    `credential_patterns` row of the guardrails baseline."""
+# A JSON Web Token (header.payload.signature, base64url). The Codex
+# subscription auth.json holds two (id_token, access_token); the platform
+# sanitizer has no JWT row, so this one is scanned on every Codex output path.
+_JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
+# Shortest auth.json value redacted by exact match. Shorter strings (mode
+# names, timestamps, ids) would erase ordinary text.
+_MIN_SECRET_LEN = 16
+
+
+def auth_secrets(codex_home: Optional[str]) -> List[str]:
+    """Every secret string in `$CODEX_HOME/auth.json` (the shared subscription
+    file on a shared-auth agent): the `tokens` values, including the refresh
+    token, and the API key. Longest first, so a value that contains another is
+    redacted whole. Empty when the file is missing or unreadable."""
+    if not codex_home:
+        return []
+    try:
+        with open(os.path.join(codex_home, "auth.json")) as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    found = set()
+
+    def walk(value):
+        if isinstance(value, str):
+            if len(value) >= _MIN_SECRET_LEN:
+                found.add(value)
+        elif isinstance(value, dict):
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(data.get("tokens"))
+    walk(data.get("OPENAI_API_KEY"))
+    return sorted(found, key=len, reverse=True)
+
+
+def leak_scan(text: str, guardrails: Optional[dict] = None,
+              secrets: Iterable[str] = ()) -> str:
+    """Redact credentials from `text`: the exact `secrets` values (see
+    `auth_secrets`), the platform sanitizer, every `credential_patterns` row of
+    the guardrails baseline, then any JWT."""
     if not text:
         return text
-    result = sanitize_text(text)
+    result = text
+    for secret in secrets:
+        if secret and secret in result:
+            result = result.replace(secret, REDACTION_PLACEHOLDER)
+    result = sanitize_text(result)
     for pattern in _credential_regexes(guardrails):
         result = pattern.sub(REDACTION_PLACEHOLDER, result)
-    return result
+    return _JWT_RE.sub(REDACTION_PLACEHOLDER, result)
+
+
+def leak_scan_obj(value, guardrails: Optional[dict] = None,
+                  secrets: Iterable[str] = (), _depth: int = 0):
+    """`leak_scan` on every string inside a parsed JSONL event (keys kept).
+    Scanning the parsed value, not the raw line, keeps the JSON intact: a
+    pattern that ran past a closing quote used to drop the whole line."""
+    if _depth > 20:
+        return REDACTION_PLACEHOLDER
+    if isinstance(value, str):
+        return leak_scan(value, guardrails, secrets)
+    if isinstance(value, dict):
+        return {k: leak_scan_obj(v, guardrails, secrets, _depth + 1) for k, v in value.items()}
+    if isinstance(value, list):
+        return [leak_scan_obj(v, guardrails, secrets, _depth + 1) for v in value]
+    return value
 
 
 def write_shims(
