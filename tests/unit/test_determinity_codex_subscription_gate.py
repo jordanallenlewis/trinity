@@ -143,3 +143,30 @@ def test_a_gemini_container_keeps_the_legacy_push(world):
     world.state["runtime"] = "gemini-cli"
     _run(world.sas._hot_reload_subscription_token(AGENT))
     assert [p for p, _ in world.state["posts"]] == ["/api/credentials/reload-token"]
+
+
+def test_the_failure_walk_records_nothing_and_moves_nothing_on_a_codex_agent(world, monkeypatch):
+    """The push, chat and pull dispatchers drive the walk directly, not
+    handle_subscription_failure, so it is gated on its own."""
+    events = []
+    monkeypatch.setattr(world.sas.db, "record_rate_limit_event",
+                        lambda **kw: events.append(kw) or 1, raising=False)
+    world.state["runtime"] = "codex"
+    walk = world.sas.start_subscription_walk(AGENT, "schedule")
+    assert _run(world.sas.advance_subscription_walk(walk, failure_kind="rate_limit")) is None
+    assert walk.stop_reason == "no_subscription"
+    assert events == [], "a codex refusal is not charged to the Claude subscription"
+    assert world.state["assigned"] == [] and world.state["posts"] == []
+
+
+def test_the_failure_walk_still_records_on_a_claude_agent(world, monkeypatch):
+    events = []
+    monkeypatch.setattr(world.sas.db, "record_rate_limit_event",
+                        lambda **kw: events.append(kw) or 1, raising=False)
+    world.state["runtime"] = "claude-code"
+    walk = world.sas.start_subscription_walk(AGENT, "schedule")
+    try:
+        _run(world.sas.advance_subscription_walk(walk, failure_kind="rate_limit"))
+    except Exception:  # noqa: BLE001 - the rest of the walk is not faked here
+        pass
+    assert [e["subscription_id"] for e in events] == ["sub-1"]

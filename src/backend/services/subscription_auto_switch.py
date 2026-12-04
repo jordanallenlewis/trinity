@@ -1192,6 +1192,14 @@ async def advance_subscription_walk(
         # is recorded, so the caller's wording falls through to its own.
         walk.stop_reason = "no_subscription"
         return None
+    if _container_takes_no_claude_token(agent_name):
+        # A container switched to codex keeps its Claude subscription row, but
+        # its refusals are not that subscription's: recording one would mark
+        # the subscription limited for every agent sharing it, and the next
+        # rung would carry another Claude subscription's token. No attempt is
+        # recorded, as for a credential-less agent above.
+        walk.stop_reason = "no_subscription"
+        return None
     _resolve_walk_lazies(walk)
     ran_kind, ran_id, ran_label = walk.ran_on()
     attempt = {"attempt": len(walk.attempts) + 1, "on": ran_label, "failure": failure_kind}
