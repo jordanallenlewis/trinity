@@ -2720,6 +2720,9 @@ async def _create_agent_container(
         'trinity.created': utc_now_iso(),
         'trinity.template': config.template or '',
         'trinity.agent-runtime': config.runtime or 'claude-code',
+        # Determinity: the same value under the name a host egress fence keys
+        # on; written wherever `trinity.agent-runtime` is, so they never differ.
+        'trinity.runtime': config.runtime or 'claude-code',
         'trinity.full-capabilities': str(full_capabilities).lower(),
         'trinity.base-image-version': get_platform_version(),
         # trinity-enterprise#1007: the effective create-time kind (#705), read

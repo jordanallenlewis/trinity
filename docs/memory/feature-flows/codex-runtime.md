@@ -229,4 +229,5 @@ one `/api/task` turn (tools create+read a file; MCP `list_agents`).
 
 Shared subprocess-helper DRY extraction; Session-tab cached-UUID resume for Codex;
 backend reading `ExecutionMetadata.error_code` directly; Codex SSE streaming;
-vision/images; a post-creation runtime-switch endpoint.
+vision/images. The post-creation runtime switch (`PUT /api/agents/{name}/runtime`)
+is specified in requirements/runtimes.md §40.2.

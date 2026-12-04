@@ -525,12 +525,15 @@ class TestConfigWritesEveryOtherPrincipal:
 def test_every_write_in_the_file_is_person_gated():
     """The nine writes above plus autonomy are every PUT in agent_config.py —
     a tenth would need a row here (and the route census names it too). The
-    ent#164 grant route is admin-and-interactive, pinned by its own suite."""
+    ent#164 grant route and the Determinity runtime switch are
+    admin-and-interactive, each pinned by its own suite
+    (test_determinity_runtime_switch.py for the runtime route)."""
     puts = sorted(
         r.path.rsplit("/", 1)[-1]
         for r in _CFG.router.routes
         if "PUT" in getattr(r, "methods", set())
         and not r.path.endswith("/capability-grants/{capability}")
+        and not r.path.endswith("/{agent_name}/runtime")
     )
     assert puts == sorted(WRITE_IDS + ["autonomy"])
 

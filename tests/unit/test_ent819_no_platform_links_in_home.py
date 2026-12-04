@@ -37,7 +37,15 @@ _PY_PATTERNS = (
 _SH_PATTERNS = (re.compile(r"\bln\s+-[A-Za-z]*s"), re.compile(r"\bcp\s+-[A-Za-z]*s\b"))
 
 # path relative to the repo -> why this link is safe under the read rule.
-_ALLOWED: dict[str, str] = {}
+_ALLOWED: dict[str, str] = {
+    "docker/base-image/startup.sh": (
+        "codex runtime with the shared auth mount only: CODEX_HOME/auth.json links "
+        "to /opt/trinity/codex-auth/auth.json, a mount outside the home, because "
+        "Codex rotates that file in place and a copy per container would go stale. "
+        "It is a credential file, so download and preview refusing the link is the "
+        "wanted outcome; startup.sh removes the link when the mount is dropped."
+    ),
+}
 
 
 def _strip_py_comments(source: str) -> str:

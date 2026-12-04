@@ -55,6 +55,7 @@ owned:
   - src/frontend/tests/unit/determinityBrand*.spec.js
   - src/frontend/tests/unit/determinityBrand*.json
   - src/frontend/tests/unit/helpers/brand*.js
+  - tests/unit/test_determinity_*.py
 
 held:
   - .github/workflows/*
@@ -64,7 +65,7 @@ edits:
     kind: fork
     marker: "<!-- determinity:differences:end -->"
     removes: 0
-    adds: 84
+    adds: 85
     reason: The Determinity section at the top. Upstream's README follows it unchanged.
 
   - path: NOTICE
@@ -650,3 +651,109 @@ edits:
     removes: 1
     adds: 1
     reason: "Upstream candidate, carried until it is sent upstream: the fake business check takes the new stuck_threshold_s argument."
+
+  - path: src/backend/routers/agent_config.py
+    kind: carried
+    marker: "@router.put(\"/{agent_name}/runtime\")"
+    marker: "assert_interactive_admin(current_user)  # the one spelling of the grant gate (ent#1030)"
+    marker: "drop_bind_targets=None if binds else {CODEX_AUTH_MOUNT},"
+    marker: "_SHARED_AUTH_PROBE = [\"sh\", \"-c\", 'test -r \"$1\" && test -w \"$1\" && test -w \"$2\"',"
+    removes: 1
+    adds: 189
+    reason: "Upstream candidate, carried until it is sent upstream: the post-creation runtime switch, PUT /api/agents/{name}/runtime (requirements/runtimes.md 40.2). Interactive admin only, 409 during a run, in-place recreate with the new runtime and pinned model, optional shared Codex auth mount whose ACL is checked inside the switched container (undone and refused when the agent user cannot use it). Goes with the lifecycle.py, models.py, agent_route_tiers.json, codex_runtime.py and startup.sh entries below and tests/unit/test_determinity_runtime_switch.py."
+
+  - path: src/backend/services/agent_service/lifecycle.py
+    kind: carried
+    marker: "    drop_bind_targets: Optional[set] = None,"
+    marker: "        env_vars['AGENT_RUNTIME'] = runtime"
+    marker: "                   if spec.get(\"bind\") not in drop_bind_targets}"
+    marker: "    labels['trinity.runtime'] = _runtime"
+    removes: 0
+    adds: 32
+    reason: "Upstream candidate, carried with the runtime switch: recreate_container_with_updated_config takes runtime (set before the credential rules, so they follow the new runtime), extra_binds and drop_bind_targets. Every recreate, and recreate_missing_container, also writes the trinity.runtime label (the name a host egress fence keys on) from the same runtime value as trinity.agent-runtime."
+
+  - path: src/backend/services/agent_service/helpers.py
+    kind: carried
+    marker: "    if not is_claude_runtime(container_runtime):"
+    removes: 0
+    adds: 12
+    reason: "Upstream candidate, carried with the runtime switch: check_api_key_env_matches resolves the container's runtime the way the recreate does (AGENT_RUNTIME env, then the trinity.agent-runtime label) and, for a non-Claude runtime, only requires that no Claude token is present. Without it an agent switched off Claude that keeps its subscription row is recreated on every start."
+
+  - path: tests/unit/test_2186_start_stopped_agent_recreate.py
+    kind: carried
+    marker: "        \"routers/agent_config.py\",                   # runtime switch: require_running=False + preserve_run_state (a stopped agent stays stopped)"
+    removes: 0
+    adds: 1
+    reason: "Carried with the runtime switch: the switch route is a new recreate caller, decided deliberately (require_running=False with preserve_run_state, so a stopped agent stays stopped), so the audited caller set names it."
+
+  - path: tests/unit/test_ent819_no_platform_links_in_home.py
+    kind: carried
+    marker: "    \"docker/base-image/startup.sh\": ("
+    removes: 1
+    adds: 9
+    reason: "Carried with the shared Codex auth: startup.sh links CODEX_HOME/auth.json to the shared mount outside the home (codex runtime with the mount only). Download and preview refusing that credential link is the wanted outcome; the allowance names the reason."
+
+  - path: src/backend/services/agent_service/crud.py
+    kind: carried
+    marker: "'trinity.runtime': config.runtime or 'claude-code',"
+    removes: 0
+    adds: 3
+    reason: "Upstream candidate, carried with the runtime switch: agent creation writes the trinity.runtime label beside trinity.agent-runtime, from the same value."
+
+  - path: src/backend/models.py
+    kind: carried
+    marker: "class AgentRuntimeUpdate(BaseModel):"
+    removes: 0
+    adds: 13
+    reason: "Upstream candidate, carried with the runtime switch: its request body (Invariant 14 keeps router models here)."
+
+  - path: src/backend/services/agent_route_tiers.json
+    kind: carried
+    marker: "\"agent_config.py::set_agent_runtime\": {"
+    removes: 0
+    adds: 6
+    reason: "Upstream candidate, carried with the runtime switch: the route census entry for PUT /runtime."
+
+  - path: tests/unit/test_2996_owner_config_person_only.py
+    kind: carried
+    marker: "and not r.path.endswith(\"/{agent_name}/runtime\")"
+    removes: 1
+    adds: 4
+    reason: "Upstream candidate, carried with the runtime switch: the PUT census in agent_config.py leaves out the runtime route as it does the capability-grant route; both are interactive admin, and the runtime route's gate is pinned in tests/unit/test_determinity_runtime_switch.py."
+
+  - path: docker/base-image/agent_server/services/codex_runtime.py
+    kind: carried
+    marker: "        model = model or agent_state.current_model"
+    marker: "def _auth_is_shared(codex_home: str) -> bool:"
+    removes: 1
+    adds: 32
+    reason: "Upstream candidate, carried with the runtime switch: a Codex turn with no per-turn model uses the agent's pinned model (AGENT_RUNTIME_MODEL), as the Claude headless path does; and the API-key login never writes an auth.json that resolves into the shared Codex auth directory, whatever it holds or if it is missing. Tests: tests/unit/test_determinity_codex_model.py."
+
+  - path: docker/base-image/startup.sh
+    kind: carried
+    marker: "ln -sfn /opt/trinity/codex-auth/auth.json \"${CODEX_HOME_DIR}/auth.json\""
+    marker: "Removed stale shared Codex auth link"
+    removes: 0
+    adds: 13
+    reason: "Upstream candidate, carried with the runtime switch: link CODEX_HOME/auth.json to the shared Codex auth directory when it is mounted, and remove the link when the mount was dropped."
+
+  - path: docs/memory/requirements/runtimes.md
+    kind: carried
+    marker: "### 40.2 Post-Creation Runtime Switch (Determinity)"
+    removes: 2
+    adds: 29
+    reason: "Upstream candidate, carried with the runtime switch: its requirement (40.2), and the out-of-scope line that named it now points there."
+
+  - path: docs/memory/architecture/api-endpoints.md
+    kind: carried
+    marker: "| PUT | `/api/agents/{name}/runtime` |"
+    removes: 0
+    adds: 1
+    reason: "Upstream candidate, carried with the runtime switch: its catalog row."
+
+  - path: docs/memory/feature-flows/codex-runtime.md
+    kind: carried
+    marker: "is specified in requirements/runtimes.md §40.2."
+    removes: 1
+    adds: 2
+    reason: "Upstream candidate, carried with the runtime switch: the out-of-scope line that named it now points to the requirement."

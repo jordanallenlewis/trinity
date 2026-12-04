@@ -2795,6 +2795,19 @@ class PublicChannelModelUpdate(BaseModel):
     model: Optional[str] = None
 
 
+class AgentRuntimeUpdate(BaseModel):
+    """Body for PUT /api/agents/{name}/runtime (Determinity runtime switch).
+
+    ``type`` is the runtime to switch to (``claude-code`` or ``codex``);
+    ``model`` pins the runtime's model (``AGENT_RUNTIME_MODEL``; empty clears
+    it); ``shared_codex_auth`` mounts the one shared Codex auth directory
+    (``CODEX_SHARED_AUTH_DIR``), codex only.
+    """
+    type: str
+    model: Optional[str] = None
+    shared_codex_auth: bool = False
+
+
 class ExecutionResultEnvelope(BaseModel):
     """Body for POST /api/agents/{name}/executions/{id}/result (#1083).
 

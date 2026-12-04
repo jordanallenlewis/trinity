@@ -199,6 +199,12 @@
   "path": "/api/agents/{agent_name}/resources",
   "tier": "owner"
  },
+ "agent_config.py::set_agent_runtime": {
+  "method": "PUT",
+  "path": "/api/agents/{agent_name}/runtime",
+  "reason": "Determinity runtime switch: interactive admin only (require_admin + assert_interactive_admin, the grant gate)",
+  "tier": "owner"
+ },
  "agent_config.py::set_agent_timeout": {
   "method": "PUT",
   "path": "/api/agents/{agent_name}/timeout",
