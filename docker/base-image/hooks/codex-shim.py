@@ -94,14 +94,32 @@ def _rows(entries):
 
 
 def _shell_command(args):
-    """The command string of `sh -c STRING` / `sh -lc STRING`, or None."""
+    """The command string of `sh -c STRING` / `bash -o pipefail -c STRING`, or
+    None. Like bash, options are read first (an `-o`/`-O`/`+o`/`+O` cluster
+    and `--rcfile`/`--init-file` take the next word), and with `-c` the first
+    word after them is the command string."""
+    saw_c = False
+    skip = False
     for index, arg in enumerate(args):
+        if skip:
+            skip = False
+            continue
         if arg == "--":
-            return None
-        if arg.startswith("-") and not arg.startswith("--") and "c" in arg[1:]:
-            return args[index + 1] if index + 1 < len(args) else None
-        if not arg.startswith("-"):
-            return None
+            rest = args[index + 1:]
+            return rest[0] if saw_c and rest else None
+        if arg in ("--rcfile", "--init-file"):
+            skip = True
+            continue
+        if arg.startswith("--"):
+            continue
+        if arg[:1] in ("-", "+") and len(arg) > 1:
+            flags = arg[1:]
+            if arg[0] == "-" and "c" in flags:
+                saw_c = True
+            if flags[-1] in "oO":
+                skip = True
+            continue
+        return arg if saw_c else None
     return None
 
 

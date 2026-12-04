@@ -348,6 +348,14 @@ _ENDPOINT_PINS = (
     "-c", 'openai_base_url=""',
     "-c", 'chatgpt_base_url="https://chatgpt.com/backend-api/"',
 )
+# Codex 1c: web search off whatever `config.toml` says (read from Codex 0.147.0:
+# `web_search` is disabled|cached|indexed|live; the two older feature flags
+# still parse and still switch it on, so they are pinned off too).
+_WEB_SEARCH_PINS = (
+    "-c", 'web_search="disabled"',
+    "-c", "features.web_search_request=false",
+    "-c", "features.web_search_cached=false",
+)
 _AGENT_HOME = "/home/developer"
 # ent#787: root-owned, written by the backend as root; it decides while it
 # exists. The agent-owned home copy decides only while it is missing (same
@@ -851,12 +859,15 @@ def _finalize_codex_response(
 # ---------------------------------------------------------------------------
 
 # item.type values that represent tool/command activity (vs. agent_message /
-# reasoning / todo_list). Confirmed against codex exec_events.rs ThreadItemDetails.
+# reasoning / todo_list). Confirmed against codex exec_events.rs ThreadItemDetails;
+# `collab_tool_call` (a sub-agent call) is in the 0.147.0 binary and counts
+# toward the Codex 1c tool-call cap like any other call.
 _CODEX_TOOL_ITEM_TYPES = {
     "command_execution",
     "file_change",
     "mcp_tool_call",
     "web_search",
+    "collab_tool_call",
 }
 
 _CODEX_TOOL_DISPLAY = {
@@ -864,6 +875,7 @@ _CODEX_TOOL_DISPLAY = {
     "file_change": "FileChange",
     "mcp_tool_call": "McpTool",
     "web_search": "WebSearch",
+    "collab_tool_call": "CollabTool",
 }
 
 
@@ -1170,9 +1182,14 @@ class CodexRuntime(AgentRuntime):
         # can write, and the built-in `openai` provider cannot be redefined, so
         # these three pins put the endpoint back in the platform's hands.
         cmd += _ENDPOINT_PINS
-        # Codex 1c: a denied command fails and never waits for a prompt. No
-        # `--search` is ever added, so web search stays off.
+        # Codex 1c: a denied command fails and never waits for a prompt.
         cmd += ["-c", 'approval_policy="never"']
+        # Codex 1c: WebSearch counts as an enforced disallowed tool, so web
+        # search is pinned off here, not left to the default: the agent can
+        # write `web_search` (or the older feature flags) into config.toml,
+        # and only `-c` beats it. 0.147.0 types `web_search` as
+        # disabled|cached|indexed|live. No `--search` is ever added either.
+        cmd += _WEB_SEARCH_PINS
         # Codex 1c: model commands run in a login shell by default, and a login
         # bash rebuilds PATH from /etc/profile, which drops the shim directory
         # (every shim bypassed). Non-login shells keep the PATH set below.

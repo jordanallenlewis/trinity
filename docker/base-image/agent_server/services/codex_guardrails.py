@@ -18,6 +18,7 @@ import json
 import os
 import re
 import stat
+import tempfile
 from typing import Dict, Iterable, List, Optional
 
 from ..utils.credential_sanitizer import REDACTION_PLACEHOLDER, sanitize_text
@@ -37,16 +38,20 @@ def unenforceable_disallowed_tools(disallowed: Optional[Iterable[str]]) -> List[
 
 
 def tool_call_cap(chat: bool, max_turns: Optional[int] = None) -> Optional[int]:
-    """Tool calls allowed in one Codex turn: the caller's `max_turns`, else the
-    guardrails `max_turns_chat` / `max_turns_task`. None means no cap."""
-    if max_turns is not None:
-        return int(max_turns) if int(max_turns) > 0 else None
+    """Tool calls allowed in one Codex turn: the guardrails `max_turns_chat` /
+    `max_turns_task`, tightened by the caller's `max_turns` when that is a
+    smaller positive int (GUARD-003: a per-task value never raises the cap).
+    None means no cap."""
     key = "max_turns_chat" if chat else "max_turns_task"
     value = _load_guardrails().get(key)
     try:
-        return int(value) if value and int(value) > 0 else None
+        cap = int(value) if value and int(value) > 0 else None
     except (TypeError, ValueError):
-        return None
+        cap = None
+    if isinstance(max_turns, int) and not isinstance(max_turns, bool) and max_turns >= 1:
+        if cap is None or max_turns < cap:
+            return max_turns
+    return cap
 
 
 def _credential_regexes(guardrails: Optional[dict] = None) -> List["re.Pattern"]:
@@ -177,8 +182,10 @@ def write_shims(
     for name in names:
         path = os.path.join(directory, name)
         body = f'#!/bin/sh\nexec {_q(python)} -I {_q(shim_script)} {optstr} -- {name} "$@"\n'
-        tmp = path + ".new"
-        with open(tmp, "w") as fh:
+        # A unique temp name per call: two turns starting together each write
+        # their own file, and the last os.replace wins with identical content.
+        fd, tmp = tempfile.mkstemp(prefix=f".{name}.", dir=directory)
+        with os.fdopen(fd, "w") as fh:
             fh.write(body)
         os.chmod(tmp, stat.S_IRWXU)
         os.replace(tmp, path)
