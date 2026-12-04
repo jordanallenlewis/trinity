@@ -817,3 +817,42 @@ def test_the_deny_list_does_not_block_a_switch_to_claude_code(runtime_api):
     runtime_api.state["runtime"] = "codex"
     runtime_api.state["guardrails"] = {"disallowed_tools": ["Bash"]}
     assert runtime_api.call({"type": "claude-code"}).status_code == 200
+
+
+# PUT /guardrails on an agent already on codex: the same refusal, so a tool
+# Codex cannot enforce is never stored and silently not enforced.
+
+def _put_guardrails(monkeypatch, runtime, body):
+    import routers.agent_config as ac
+    import services.agent_service.tool_access as tool_access
+    from models import User
+
+    container = SimpleNamespace(status="running", labels={"trinity.agent-runtime": runtime})
+    monkeypatch.setattr(ac, "get_agent_container", lambda name: container)
+    monkeypatch.setattr(ac, "assert_agent_owner", lambda *a, **k: None)
+    stored = []
+    monkeypatch.setattr(tool_access, "apply_guardrails_put",
+                        lambda name, cleaned: stored.append(cleaned) or cleaned)
+    user = User(id=1, username="alice", email="alice@example.com", role="user")
+    return asyncio.run(ac.set_agent_guardrails(AGENT, body, current_user=user)), stored
+
+
+@pytest.mark.parametrize("tools", [["Bash"], ["WebSearch", "Write"]])
+def test_put_guardrails_refuses_an_unenforceable_tool_on_a_codex_agent(monkeypatch, tools):
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as err:
+        _put_guardrails(monkeypatch, "codex", {"disallowed_tools": tools})
+    assert err.value.status_code == 409
+    assert "disallowed_tools cannot be enforced" in err.value.detail
+
+
+def test_put_guardrails_still_stores_what_codex_can_enforce(monkeypatch):
+    _, stored = _put_guardrails(monkeypatch, "codex", {"disallowed_tools": ["WebSearch"]})
+    assert stored == [{"disallowed_tools": ["WebSearch"]}]
+    _, stored = _put_guardrails(monkeypatch, "codex", {"max_turns_chat": 10})
+    assert stored == [{"max_turns_chat": 10}]
+
+
+def test_put_guardrails_on_a_claude_agent_is_unchanged(monkeypatch):
+    _, stored = _put_guardrails(monkeypatch, "claude-code", {"disallowed_tools": ["Bash"]})
+    assert stored == [{"disallowed_tools": ["Bash"]}]

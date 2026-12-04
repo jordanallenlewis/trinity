@@ -309,3 +309,129 @@ def test_the_enforceable_set_is_the_same_on_both_sides():
     import routers.agent_config as ac
     assert ac._CODEX_ENFORCED_DISALLOWED == codex_guardrails.CODEX_ENFORCED_DISALLOWED
     assert codex_guardrails.unenforceable_disallowed_tools(["WebSearch", "Bash", "Write"]) == ["Bash", "Write"]
+
+
+# ---------------------------------------------------------------------------
+# Bypasses and misses found in review of the guardrail wrapper
+# ---------------------------------------------------------------------------
+
+def test_model_commands_never_run_in_a_login_shell():
+    """A login bash rebuilds PATH from /etc/profile and drops the shim
+    directory, so every shim would be bypassed. The pin goes before `resume`
+    (the exec-level flags), so a resumed turn keeps it too."""
+    for resume in (None, "thread-1"):
+        cmd = CodexRuntime()._build_codex_command(
+            model=None, sandbox_mode="danger-full-access", result_file="/tmp/x",
+            agent_home="/home/developer", resume_thread_id=resume)
+        at = cmd.index("allow_login_shell=false")
+        assert cmd[at - 1] == "-c"
+        if resume:
+            assert at < cmd.index("resume")
+
+
+def test_a_relative_path_is_resolved_against_the_working_directory(shims):
+    """`cd <dir> && cat .env`: the file is in the working directory, not HOME."""
+    sub = shims.tmp / "project"
+    sub.mkdir()
+    (sub / ".env").write_text("KEY=value\n")
+    for reader, args in (("cat", [".env"]), ("cat", ["./.env"]), ("grep", ["KEY", ".env"])):
+        r = subprocess.run([os.path.join(shims.dir, reader), *args], capture_output=True,
+                           text=True, cwd=str(sub),
+                           env=dict(os.environ, PATH=shims.dir + os.pathsep + os.environ["PATH"]))
+        assert r.returncode == 126, (reader, args)
+        assert "KEY=value" not in r.stdout
+    (event, *_) = shims.events()
+    assert event["path"] == str(sub / ".env")
+
+
+def test_the_gated_deny_rows_apply_only_while_the_skill_gate_marker_exists(tmp_path):
+    """`gated_bash_deny` (starting a coding-agent CLI) is refused once the
+    skill-gates marker exists, and only then. The command is a path that does
+    not exist, so nothing runs either way."""
+    log = tmp_path / "g.jsonl"
+    marker = tmp_path / "skill-gates-active"
+    directory = codex_guardrails.write_shims(
+        str(tmp_path / "shims"), python=sys.executable, shim_script=str(SHIM),
+        runtime_config=str(tmp_path / "absent.json"), baseline=str(BASELINE),
+        log=str(log), marker=str(marker), names=["bash"],
+    )
+    command = "/nonexistent-dir/" + "gem" + "ini --version-x"
+
+    def run():
+        return subprocess.run([os.path.join(directory, "bash"), "-c", command],
+                              capture_output=True, text=True)
+
+    assert run().returncode == 127  # not gated: bash runs it and finds nothing
+    assert not log.exists()
+    marker.write_text("")
+    r = run()
+    assert r.returncode == 126 and "coding-agent CLI" in r.stderr
+    (event,) = [json.loads(line) for line in log.read_text().splitlines()]
+    assert event["event"] == "deny"
+
+
+# A JWT and an opaque refresh token, as the shared subscription auth.json holds
+# them; assembled at run time so no source line holds one whole.
+FAKE_JWT = ("eyJ" + "hbGciOiJub25lIn0" + "." + "eyJ" + "zdWIiOiJ4MTIzNDU2In0"
+            + "." + "c2lnbmF0dXJlLXNpZw")
+FAKE_REFRESH = "rt_" + "Q7mX2pL9vN4kR8sT" + "1wY6zB3cH5jD"
+
+
+def _write_auth(home):
+    (home / "auth.json").write_text(json.dumps({
+        "auth_mode": "chatgpt", "OPENAI_API_KEY": None,
+        "tokens": {"id_token": FAKE_JWT, "access_token": FAKE_JWT + "x",
+                   "refresh_token": FAKE_REFRESH, "account_id": "acct-1"},
+        "last_refresh": "2026-12-04T00:00:00Z",
+    }))
+
+
+def _no_auth_token(text):
+    return FAKE_JWT not in text and FAKE_REFRESH not in text
+
+
+def test_the_shared_auth_tokens_are_redacted_on_every_output_path(tmp_path, monkeypatch):
+    # The refresh token matches no pattern: only its exact value redacts it.
+    assert FAKE_REFRESH in codex_guardrails.leak_scan(f"x {FAKE_REFRESH} y", {})
+    h = _Harness(monkeypatch, tmp_path, script=_EMIT_LEAKS,
+                 args=(FAKE_REFRESH, FAKE_JWT, "1", "0"))
+    _write_auth(h.home)
+    response, log, _, raw, _ = asyncio.run(h.run())
+    assert response.startswith("last message ") and _no_auth_token(response)
+    assert raw and _no_auth_token(json.dumps(raw))
+    assert _no_auth_token(json.dumps([e.model_dump() for e in log], default=str))
+
+
+def test_the_shared_auth_tokens_are_redacted_from_stderr(tmp_path, monkeypatch):
+    h = _Harness(monkeypatch, tmp_path, script=_EMIT_LEAKS,
+                 args=(FAKE_REFRESH, FAKE_JWT, "0", "1"))
+    _write_auth(h.home)
+    with pytest.raises(HTTPException) as err:
+        asyncio.run(h.run())
+    assert "stderr line" in err.value.detail and _no_auth_token(err.value.detail)
+
+
+def test_auth_secrets_reads_the_token_values_and_skips_short_ones(tmp_path):
+    _write_auth(tmp_path)
+    found = codex_guardrails.auth_secrets(str(tmp_path))
+    assert FAKE_REFRESH in found and FAKE_JWT in found and FAKE_JWT + "x" in found
+    assert "acct-1" not in found and "chatgpt" not in found
+    assert found == sorted(found, key=len, reverse=True)
+    assert codex_guardrails.auth_secrets(str(tmp_path / "none")) == []
+    assert codex_guardrails.auth_secrets(None) == []
+
+
+def test_any_jwt_is_redacted_without_the_auth_file():
+    assert FAKE_JWT not in codex_guardrails.leak_scan(f"token {FAKE_JWT} end", {})
+
+
+def test_a_tool_call_whose_command_the_sanitizer_would_break_is_still_counted(tmp_path, monkeypatch):
+    """`MY_TOKEN="a b" cmd`: redacting the raw line used to break its JSON, so
+    the line was dropped and the call never counted. The cap counts it now."""
+    script = _TOOL_CALLS.replace('"command": "true"', '"command": \'MY_TOKEN="abc def" true\'')
+    assert script != _TOOL_CALLS
+    h = _Harness(monkeypatch, tmp_path, script=script, args=("12",), headless=True, cap=5)
+    with pytest.raises(HTTPException) as err:
+        asyncio.run(h.run())
+    assert err.value.status_code == 422
+    assert h.terminated == [h.children[0].pid]
