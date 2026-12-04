@@ -336,7 +336,16 @@ existing agent between `claude-code` and `codex` (`gemini-cli` refused for now).
   schedules, permissions, tags and MCP key stay; a stopped agent stays stopped.
   The new runtime decides the credential rules on that recreate, so a Claude
   subscription token never reaches a Codex container and comes back on the
-  switch back.
+  switch back. The switch keeps the agent's subscription row, so the paths that
+  push that row's token into a running container (the pre-dispatch check, the
+  reactive auto-switch, the key-rollover fan-out and a manual reassignment)
+  skip a container on the codex runtime.
+- **Recorded for a rebuild:** the switch also writes the runtime and model into
+  the workspace `template.yaml`, so a removed container comes back on the
+  runtime it was switched to. The shared auth mount is not recorded (the file
+  is agent-writable); repeat the switch with `shared_codex_auth` after a
+  rebuild. Switching back removes the shared `auth.json` link from CODEX_HOME
+  at the next start.
 - **Model:** `model` must be a plain model id (422 otherwise). A Codex turn
   without a per-turn model uses the pinned one (`-m`), as Claude turns already do.
 - **Shared Codex auth:** with `shared_codex_auth` (codex only), the backend's
