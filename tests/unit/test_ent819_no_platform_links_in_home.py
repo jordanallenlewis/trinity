@@ -14,6 +14,7 @@ that does not tokenize is scanned as raw text rather than skipped.
 """
 import io
 import re
+import sys
 import tokenize
 from pathlib import Path
 
@@ -46,6 +47,26 @@ _ALLOWED: dict[str, str] = {
         "wanted outcome; startup.sh removes the link when the mount is dropped."
     ),
 }
+
+# The allowance is per link, not per file: only these exact link lines are
+# exempt, so any other link a listed file gains is still a finding.
+_ALLOWED_LINES: dict[str, tuple[str, ...]] = {
+    "docker/base-image/startup.sh": (
+        'ln -sfn /opt/trinity/codex-auth/auth.json "${CODEX_HOME_DIR}/auth.json"',
+    ),
+}
+
+
+def _drop_allowed_lines(path: Path, text: str) -> str:
+    try:
+        rel = str(path.relative_to(_REPO_ROOT))
+    except ValueError:
+        return text
+    fragments = _ALLOWED_LINES.get(rel, ())
+    if not fragments:
+        return text
+    return "\n".join(line for line in text.splitlines()
+                     if not any(f in line for f in fragments))
 
 
 def _strip_py_comments(source: str) -> str:
@@ -80,7 +101,8 @@ def _scan(roots, excluded=()):
                     text = path.read_text(errors="replace")
                 patterns = _PY_PATTERNS
             elif path.suffix == ".sh" or path.name.startswith("Dockerfile"):
-                text, patterns = _strip_sh_comments(path.read_text(errors="replace")), _SH_PATTERNS
+                text = _drop_allowed_lines(path, _strip_sh_comments(path.read_text(errors="replace")))
+                patterns = _SH_PATTERNS
             else:
                 continue
             for pat in patterns:
@@ -91,8 +113,7 @@ def _scan(roots, excluded=()):
 
 
 def test_trinity_creates_no_links_in_an_agent_home():
-    findings = [f for f in _scan(_ROOTS, _EXCLUDED)
-                if str(Path(f).relative_to(_REPO_ROOT)) not in _ALLOWED]
+    findings = _scan(_ROOTS, _EXCLUDED)
     assert findings == [], (
         "Link creation found. Download and preview refuse links for every caller, "
         "including the platform's own reads; review the new link against that rule "
@@ -102,6 +123,21 @@ def test_trinity_creates_no_links_in_an_agent_home():
 
 def test_every_allowance_names_a_reason():
     assert all(reason.strip() for reason in _ALLOWED.values())
+    assert set(_ALLOWED_LINES) == set(_ALLOWED)
+
+
+def test_an_allowed_file_gaining_another_link_is_a_finding(monkeypatch, tmp_path):
+    """The startup.sh allowance covers its one link line, not the file."""
+    root = tmp_path / "docker/base-image"
+    root.mkdir(parents=True)
+    (root / "startup.sh").write_text(
+        'ln -sfn /opt/trinity/codex-auth/auth.json "${CODEX_HOME_DIR}/auth.json"\n')
+    monkeypatch.setattr(sys.modules[__name__], "_REPO_ROOT", tmp_path)
+    assert _scan((root,)) == []
+    (root / "startup.sh").write_text(
+        'ln -sfn /opt/trinity/codex-auth/auth.json "${CODEX_HOME_DIR}/auth.json"\n'
+        "ln -s /home/developer/.env /tmp/x\n")
+    assert _scan((root,)) == [str(root / "startup.sh")]
 
 
 @pytest.mark.parametrize("planted,name", [

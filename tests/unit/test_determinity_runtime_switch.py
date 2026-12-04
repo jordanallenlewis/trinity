@@ -82,6 +82,9 @@ def runtime_api(monkeypatch):
     monkeypatch.setattr(docker_service, "execute_command_in_container", probe)
     recreate = AsyncMock()
     monkeypatch.setattr(agent_service, "recreate_container_with_updated_config", recreate)
+    import services.agent_service.lifecycle as lifecycle
+    persist = AsyncMock(return_value=True)
+    monkeypatch.setattr(lifecycle, "persist_switched_runtime", persist)
     audit = AsyncMock()
     monkeypatch.setattr(ac.platform_audit_service, "log", audit)
     monkeypatch.delenv("CODEX_SHARED_AUTH_DIR", raising=False)
@@ -96,7 +99,7 @@ def runtime_api(monkeypatch):
         return client.put(f"/api/agents/{agent}/runtime", json=body)
 
     return SimpleNamespace(call=call, state=state, recreate=recreate, audit=audit,
-                           container=container, probe=probe)
+                           container=container, probe=probe, persist=persist)
 
 
 @pytest.mark.parametrize("who", ["non_admin_jwt", "agent_key", "admin_user_key", "system_key"])
@@ -153,7 +156,10 @@ def test_switch_to_codex_recreates_with_runtime_and_model(runtime_api):
     assert kw["require_running"] is False and kw["preserve_run_state"] is True
     details = runtime_api.audit.call_args.kwargs["details"]
     assert details == {"previous_runtime": "claude-code", "runtime": "codex",
-                       "model": "gpt-5.6-sol", "shared_codex_auth": False}
+                       "model": "gpt-5.6-sol", "shared_codex_auth": False,
+                       "recorded_in_template": True}
+    # The switch is written where a rebuild of a removed container reads it.
+    runtime_api.persist.assert_awaited_once_with(AGENT, "codex", "gpt-5.6-sol")
 
 
 def test_shared_auth_mounts_the_directory(runtime_api, monkeypatch):
@@ -485,5 +491,302 @@ def test_container_gone_under_the_lock_is_404_and_nothing_audited(runtime_api, m
     monkeypatch.setattr(ac, "get_agent_container", _get)
     r = runtime_api.call({"type": "codex"})
     assert r.status_code == 404
+    runtime_api.recreate.assert_not_called()
+    runtime_api.audit.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# A removed container comes back on the runtime it was switched to
+# ---------------------------------------------------------------------------
+
+def _rebuild(monkeypatch, template, auth_dir=None):
+    """Drive the real `recreate_missing_container`; return what it hands to the
+    run tail."""
+    from unittest.mock import MagicMock, Mock
+    import services.agent_service.lifecycle as mod
+
+    captured = {}
+
+    async def provision(name, **kw):
+        captured.update(kw)
+        return SimpleNamespace(name=f"agent-{name}", status="created")
+
+    monkeypatch.setattr(mod, "_provision_folders_and_run_agent_container", provision)
+    monkeypatch.setattr(mod, "_read_template_yaml_from_volume", AsyncMock(return_value=template))
+    monkeypatch.setattr(mod, "_apply_persisted_auth_env", Mock())
+    monkeypatch.setattr(mod, "validate_base_image", Mock())
+    monkeypatch.setattr(mod, "get_next_available_port", Mock(return_value=2245))
+    monkeypatch.setattr(mod, "get_agent_full_capabilities", Mock(return_value=False))
+    monkeypatch.setattr(mod, "get_agent_default_resources",
+                        Mock(return_value={"cpu": "2", "memory": "4g"}))
+    fake_db = MagicMock()
+    fake_db.get_agent_owner.return_value = {"owner_username": "bob"}
+    fake_db.get_resource_limits.return_value = {}
+    fake_db.get_git_config.return_value = None
+    fake_db.deactivate_agent_mcp_keys.return_value = 0
+    fake_db.create_agent_mcp_api_key.return_value = Mock(api_key="k")
+    fake_db.get_volume_base_name.side_effect = lambda n: n
+    monkeypatch.setattr(mod, "db", fake_db)
+    if auth_dir is None:
+        monkeypatch.delenv("CODEX_SHARED_AUTH_DIR", raising=False)
+    else:
+        monkeypatch.setenv("CODEX_SHARED_AUTH_DIR", auth_dir)
+    asyncio.run(mod.recreate_missing_container(AGENT))
+    return captured
+
+
+def test_rebuild_of_a_removed_container_uses_the_switched_runtime(monkeypatch):
+    got = _rebuild(monkeypatch, {"runtime": {"type": "codex", "model": "gpt-5.6-sol"}})
+    assert got["env_vars"]["AGENT_RUNTIME"] == "codex"
+    assert got["env_vars"]["AGENT_RUNTIME_MODEL"] == "gpt-5.6-sol"
+    assert got["labels"]["trinity.agent-runtime"] == got["labels"]["trinity.runtime"] == "codex"
+
+
+def test_rebuild_never_mounts_shared_auth_from_an_agent_writable_file(monkeypatch):
+    """template.yaml is agent-writable: a `shared_codex_auth` flag in it must
+    not mount the platform's Codex auth directory. Only the admin's switch
+    does."""
+    got = _rebuild(monkeypatch, {"runtime": {"type": "codex", "shared_codex_auth": True}},
+                   AUTH_DIR)
+    assert all(spec["bind"] != MOUNT for spec in got["base_volumes"].values())
+    assert AUTH_DIR not in got["base_volumes"]
+
+
+def test_persist_switched_runtime_rewrites_only_the_runtime_block(tmp_path, monkeypatch):
+    """Run the real script against a real file, through the throwaway container
+    call: the other keys survive, the runtime block is the switch."""
+    import subprocess
+    import sys
+    import services.agent_service.lifecycle as mod
+
+    seen = {}
+
+    async def fake_run(image, command=None, **kw):
+        seen["volumes"] = kw["volumes"]
+        seen["net"] = kw["network_disabled"]
+        script = command[2].replace("/home/developer/template.yaml", str(tmp_path / "template.yaml"))
+        subprocess.run([sys.executable, "-c", script, *command[3:]], check=True)
+        return b""
+
+    monkeypatch.setattr(mod, "containers_run", fake_run)
+    monkeypatch.setattr(mod, "_workspace_volume_name", lambda n: f"vol-{n}")
+    (tmp_path / "template.yaml").write_text("name: demo\nruntime:\n  type: claude-code\n")
+    assert asyncio.run(mod.persist_switched_runtime(AGENT, "codex", "gpt-5.6-sol")) is True
+    import yaml
+    data = yaml.safe_load((tmp_path / "template.yaml").read_text())
+    assert data == {"name": "demo", "runtime": {"type": "codex", "model": "gpt-5.6-sol"}}
+    assert seen["volumes"] == {f"vol-{AGENT}": {"bind": "/home/developer", "mode": "rw"}}
+    assert seen["net"] is True
+    # The switch back leaves no model behind.
+    assert asyncio.run(mod.persist_switched_runtime(AGENT, "claude-code", None)) is True
+    assert yaml.safe_load((tmp_path / "template.yaml").read_text())["runtime"] == {"type": "claude-code"}
+
+
+def test_persist_failure_is_logged_not_raised(monkeypatch):
+    import services.agent_service.lifecycle as mod
+
+    async def boom(*a, **k):
+        raise RuntimeError("docker down")
+
+    monkeypatch.setattr(mod, "containers_run", boom)
+    monkeypatch.setattr(mod, "_workspace_volume_name", lambda n: n)
+    assert asyncio.run(mod.persist_switched_runtime(AGENT, "codex", None)) is False
+
+
+# ---------------------------------------------------------------------------
+# startup.sh: the shared Codex auth link follows the runtime
+# ---------------------------------------------------------------------------
+
+def _run_codex_block(tmp_path, runtime, link_target=None, plain_file=False, shared_present=True):
+    """Run the real Codex block of startup.sh with its two fixed paths pointed
+    into tmp_path. Returns the CODEX_HOME directory."""
+    import os
+    import subprocess
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parents[2] / "docker/base-image/startup.sh").read_text()
+    start = src.index("# === Codex runtime setup (#1187) ===")
+    end = src.index("# Ensure core agent-server dependencies")
+    shared = tmp_path / "shared"
+    shared.mkdir(exist_ok=True)
+    if shared_present:
+        (shared / "auth.json").write_text("{}")
+    home = tmp_path / "home"
+    (home / ".tmp" / "codex").mkdir(parents=True, exist_ok=True)
+    codex_home = home / ".tmp" / "codex"
+    block = (src[start:end]
+             .replace("/home/developer", str(home))
+             .replace("/opt/trinity/codex-auth", str(shared)))
+    link = codex_home / "auth.json"
+    if plain_file:
+        link.write_text("{}")
+    elif link_target:
+        os.symlink(link_target.replace("/opt/trinity/codex-auth", str(shared)), link)
+    script = tmp_path / "block.sh"
+    script.write_text(block)
+    env = {"PATH": os.environ["PATH"], "AGENT_TMPDIR": str(home / ".tmp")}
+    if runtime:
+        env["AGENT_RUNTIME"] = runtime
+    subprocess.run(["bash", str(script)], check=True, env=env, capture_output=True)
+    return codex_home
+
+
+def test_switch_back_to_claude_removes_the_shared_auth_link(tmp_path):
+    home = _run_codex_block(tmp_path, "claude-code",
+                            link_target="/opt/trinity/codex-auth/auth.json",
+                            shared_present=False)
+    assert not (home / "auth.json").is_symlink() and not (home / "auth.json").exists()
+
+
+def test_no_runtime_set_is_claude_and_also_drops_the_link(tmp_path):
+    home = _run_codex_block(tmp_path, None,
+                            link_target="/opt/trinity/codex-auth/auth.json")
+    assert not (home / "auth.json").is_symlink()
+
+
+def test_a_link_elsewhere_or_a_plain_file_is_left_alone(tmp_path):
+    home = _run_codex_block(tmp_path, "claude-code", link_target="/somewhere/else.json")
+    assert (home / "auth.json").is_symlink()
+    other = tmp_path / "second"
+    other.mkdir()
+    home2 = _run_codex_block(other, "claude-code", plain_file=True)
+    assert (home2 / "auth.json").is_file() and not (home2 / "auth.json").is_symlink()
+
+
+def test_codex_with_the_mount_links_and_without_it_drops_the_stale_link(tmp_path):
+    home = _run_codex_block(tmp_path, "codex")
+    assert (home / "auth.json").is_symlink()
+    assert (home / "auth.json").resolve() == (tmp_path / "shared" / "auth.json").resolve()
+    other = tmp_path / "second"
+    other.mkdir()
+    home2 = _run_codex_block(other, "codex",
+                             link_target="/opt/trinity/codex-auth/auth.json",
+                             shared_present=False)
+    assert not (home2 / "auth.json").is_symlink()
+
+
+# ---------------------------------------------------------------------------
+# Test gaps from the review: create labels, env vs label, the probe, the lock
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("runtime", ["claude-code", "codex"])
+def test_create_writes_the_runtime_to_env_and_both_labels(monkeypatch, runtime):
+    """Behavioural: the labels and env the create hands to Docker, so a create
+    that hard-codes one of them (with the old line left in a comment) fails."""
+    from models import AgentConfig
+    from services.agent_service import crud
+
+    captured = {}
+
+    async def fake_run(image, **kw):
+        captured.update(kw)
+        return SimpleNamespace(labels=kw["labels"])
+
+    monkeypatch.setattr(crud, "containers_run", fake_run)
+    monkeypatch.setattr(crud, "get_agent_full_capabilities", lambda: False)
+    config = AgentConfig(name="a1", template="github:org/repo", port=2230, runtime=runtime,
+                         resources={"cpu": "2", "memory": "4g"})
+    user = SimpleNamespace(agent_name=None, username="owner")
+    asyncio.run(crud._create_agent_container(config, {}, {}, user, None))
+    assert captured["labels"]["trinity.agent-runtime"] == runtime
+    assert captured["labels"]["trinity.runtime"] == runtime
+    assert crud._build_base_env(config)["AGENT_RUNTIME"] == runtime
+
+
+def test_recreate_follows_the_env_when_env_and_label_disagree(monkeypatch):
+    """The agent server reads the env, so the env decides: credential rules
+    and the fence label both follow it, and the label is corrected."""
+    env, labels, _ = _recreate(
+        monkeypatch,
+        _old({"AGENT_RUNTIME": "codex", "CLAUDE_CODE_OAUTH_TOKEN": "sub-token"},
+             {"trinity.agent-runtime": "claude-code"}, [WORKSPACE]),
+    )
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in env
+    assert labels["trinity.runtime"] == "codex"
+    env, labels, _ = _recreate(
+        monkeypatch,
+        _old({"AGENT_RUNTIME": "claude-code"}, {"trinity.agent-runtime": "codex"}, [WORKSPACE]),
+    )
+    assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "sub-token"
+    assert labels["trinity.runtime"] == "claude-code"
+
+
+def test_start_check_follows_the_env_when_env_and_label_disagree(monkeypatch):
+    from services.agent_service import helpers
+
+    for name, val in (("get_agent_subscription_id", "sub-1"),
+                      ("get_subscription_token", "sub-token"),
+                      ("get_use_platform_api_key", False)):
+        monkeypatch.setattr(helpers.db, name, (lambda v: (lambda *a, **k: v))(val))
+    # env says codex, label says claude-code: a token is the mismatch
+    with_token = _old({"AGENT_RUNTIME": "codex", "CLAUDE_CODE_OAUTH_TOKEN": "sub-token"},
+                      {"trinity.agent-runtime": "claude-code"}, [WORKSPACE])
+    without = _old({"AGENT_RUNTIME": "codex"}, {"trinity.agent-runtime": "claude-code"}, [WORKSPACE])
+    assert helpers.check_api_key_env_matches(with_token, AGENT) is False
+    assert helpers.check_api_key_env_matches(without, AGENT) is True
+    # env says claude-code, label says codex: the subscription rule applies
+    claude = _old({"AGENT_RUNTIME": "claude-code"}, {"trinity.agent-runtime": "codex"}, [WORKSPACE])
+    assert helpers.check_api_key_env_matches(claude, AGENT) is False
+
+
+def _probe(tmp_path, *, file_mode, dir_mode, present=True):
+    """Run the real shared-auth probe against a real file and directory."""
+    import subprocess
+    import routers.agent_config as ac
+
+    d = tmp_path / "auth"
+    d.mkdir(exist_ok=True)
+    f = d / "auth.json"
+    if f.exists():
+        f.unlink()
+    if present:
+        f.write_text("{}")
+        f.chmod(file_mode)
+    d.chmod(dir_mode)
+    cmd = list(ac._SHARED_AUTH_PROBE[:-2]) + [str(f), str(d)]
+    try:
+        return subprocess.run(cmd, capture_output=True).returncode
+    finally:
+        d.chmod(0o700)
+        if f.exists():
+            f.chmod(0o600)
+
+
+def test_probe_needs_read_write_on_the_file_and_write_on_its_directory(tmp_path):
+    import os
+    if os.geteuid() == 0:
+        pytest.skip("root bypasses file modes")
+    assert _probe(tmp_path, file_mode=0o600, dir_mode=0o700) == 0
+    # file readable and writable, directory not writable: a rename-based
+    # refresh would fail, so the probe fails
+    assert _probe(tmp_path, file_mode=0o600, dir_mode=0o500) != 0
+    assert _probe(tmp_path, file_mode=0o400, dir_mode=0o700) != 0   # not writable
+    assert _probe(tmp_path, file_mode=0o200, dir_mode=0o700) != 0   # not readable
+    assert _probe(tmp_path, file_mode=0o600, dir_mode=0o700, present=False) != 0
+
+
+def test_agent_stopped_between_the_first_check_and_the_lock_is_refused_inside_it(
+        runtime_api, monkeypatch):
+    """The first status check passes; the container is stopped by the time the
+    lock is held. The 409 must come from the re-check inside the lock (the
+    check before it cannot catch this), with nothing recreated."""
+    monkeypatch.setenv("CODEX_SHARED_AUTH_DIR", AUTH_DIR)
+    held = _tracking_lock(monkeypatch)
+    import routers.agent_config as ac
+    running = SimpleNamespace(status="running", name=f"agent-{AGENT}")
+    stopped = SimpleNamespace(status="exited", name=f"agent-{AGENT}")
+    calls = {"n": 0}
+
+    def _get(name):
+        calls["n"] += 1
+        # the pre-lock read sees it running; the read inside the lock does not
+        return running if (calls["n"] == 1) else stopped
+
+    monkeypatch.setattr(ac, "get_agent_container", _get)
+
+    r = runtime_api.call({"type": "codex", "shared_codex_auth": True})
+    assert r.status_code == 409
+    assert "start the agent first" in r.json()["detail"]
+    assert held["taken"] == 1 and calls["n"] == 2
     runtime_api.recreate.assert_not_called()
     runtime_api.audit.assert_not_called()
