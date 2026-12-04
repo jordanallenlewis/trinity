@@ -370,6 +370,34 @@ def select_best_alternative_subscription(
     return chosen, why
 
 
+_NO_CLAUDE_TOKEN_RUNTIMES = frozenset({"codex"})
+
+
+def _takes_no_claude_token(runtime: Optional[str]) -> bool:
+    """True for a runtime a Claude subscription token must never be pushed into.
+
+    A runtime switch keeps the agent's subscription row, so every path that
+    pushes that row's token into a running container asks this first. Only
+    codex is listed: a legacy subscription row on a Gemini agent is pushed as
+    before (``test_non_claude_runtime_keeps_remove_api_key_false``).
+    """
+    return (runtime or "").strip().lower() in _NO_CLAUDE_TOKEN_RUNTIMES
+
+
+def _container_takes_no_claude_token(agent_name: str) -> bool:
+    """`_takes_no_claude_token` for the agent's container label. Unreadable
+    state means the historical claude-code behaviour (False)."""
+    try:
+        from services.docker_service import get_agent_container
+
+        container = get_agent_container(agent_name)
+        if container is None:
+            return False
+        return _takes_no_claude_token((container.labels or {}).get("trinity.agent-runtime"))
+    except Exception:  # noqa: BLE001 — best-effort
+        return False
+
+
 async def handle_subscription_failure(
     agent_name: str,
     error_message: str = "",
@@ -419,6 +447,11 @@ async def handle_subscription_failure(
     # above is already on record either way.
     enabled = db.get_setting_value("auto_switch_subscriptions", default="true") == "true"
     if not enabled:
+        return None
+
+    # A container switched to codex must not be moved between Claude
+    # subscriptions: the switch would push a Claude token into it.
+    if _container_takes_no_claude_token(agent_name):
         return None
 
     # #799: serialize the read→decide→assign→restart window per agent so two
@@ -580,6 +613,8 @@ async def ensure_serviceable_subscription(agent_name: str) -> Optional[dict]:
             return None
         sub_at_entry = db.get_agent_subscription_id(agent_name)
         if not sub_at_entry:
+            return None
+        if _container_takes_no_claude_token(agent_name):
             return None
         evidence = await asyncio.to_thread(_assigned_subscription_is_refused, sub_at_entry)
         if not evidence:
@@ -1848,6 +1883,15 @@ async def _hot_reload_subscription_token(agent_name: str) -> str:
             return "no_container"
         if get_agent_status_from_container(container).status != "running":
             return "not_running"
+
+        # A runtime switch keeps the subscription row. Never push its Claude
+        # token into a container running codex.
+        try:
+            container_runtime = container.labels.get("trinity.agent-runtime", "claude-code") or "claude-code"
+        except Exception:
+            container_runtime = "claude-code"
+        if _takes_no_claude_token(container_runtime):
+            return "skipped_codex_runtime"
 
         sub_id = db.get_agent_subscription_id(agent_name)
         token = db.get_subscription_token(sub_id) if sub_id else None
