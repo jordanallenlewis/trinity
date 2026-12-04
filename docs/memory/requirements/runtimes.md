@@ -351,15 +351,26 @@ existing agent between `claude-code` and `codex` (`gemini-cli` refused for now).
   by `codex_guardrails.write_shims` each turn): commands the baseline denies
   (force push, root deletion, remote script into a shell, ...) exit 126 and are
   logged to the guardrails log, and the common file readers refuse the baseline
-  `path_deny` paths. It covers commands found through PATH, not one called by
-  absolute path; the container is the boundary. Whether `codex exec` honours
-  exec-policy `forbidden` rules is not verified, so the shim is the mechanism.
-  Approval policy is `never` and web search is never enabled. Every output path
-  (JSONL stream, stderr, the `-o` file, the final message) is scanned with the
-  sanitizer plus the baseline `credential_patterns`. A turn that passes the
-  guardrails tool-call cap (`max_turns_chat` / `max_turns_task`, or the task's
-  `max_turns`) is killed and answered 422. A switch to codex is refused with 409
-  for an agent whose `disallowed_tools` names anything but `WebSearch`. Network
+  `path_deny` paths (a relative path is resolved against the working
+  directory). Model commands run in a non-login shell
+  (`allow_login_shell=false`), because a login shell rebuilds PATH and drops
+  the shims. The shims are cooperative, not a sandbox: they do not cover a
+  command called by absolute path, a reader with no shim (an interpreter such
+  as `python3` opening the file itself), or a shell that resets PATH, and the
+  agent user can write the shim stubs and the guardrails log. The container is
+  the boundary. Whether `codex exec` honours exec-policy `forbidden` rules is
+  not verified, so the shim is the mechanism. Approval policy is `never` and
+  web search is never enabled. Every output path (JSONL stream, stderr, the
+  `-o` file, the final message) is scanned with the sanitizer, the baseline
+  `credential_patterns`, a JWT pattern and the exact token values of the
+  agent's (shared) `auth.json`. A JSONL line is parsed before it is redacted,
+  so a redaction never drops a line. A turn that passes the guardrails
+  tool-call cap (`max_turns_chat` / `max_turns_task`, or the task's
+  `max_turns`) is killed and answered 422. A switch to codex is refused with
+  409 for an agent whose `disallowed_tools` names anything but `WebSearch`,
+  and so is a `PUT /guardrails` that sets such a tool on an agent already on
+  codex. Go-live check: in a real codex turn, `command -v cat` resolves into
+  the `-shims` directory. Network
   egress is the host's fence. Protected paths are refused at the shim, not
   unmounted: the shared `auth.json` stays rw for Codex itself.
 - **Model:** `model` must be a plain model id (422 otherwise). A Codex turn

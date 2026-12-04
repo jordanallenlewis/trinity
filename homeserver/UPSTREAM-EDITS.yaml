@@ -659,8 +659,8 @@ edits:
     marker: "drop_bind_targets=None if binds else {CODEX_AUTH_MOUNT},"
     marker: "_SHARED_AUTH_PROBE = [\"sh\", \"-c\", 'test -r \"$1\" && test -w \"$1\" && test -w \"$2\"',"
     removes: 1
-    adds: 215
-    reason: "Upstream candidate, carried until it is sent upstream: the post-creation runtime switch, PUT /api/agents/{name}/runtime (requirements/runtimes.md 40.2). Interactive admin only, 409 during a run, in-place recreate with the new runtime and pinned model, optional shared Codex auth mount whose ACL is checked inside the switched container (undone and refused when the agent user cannot use it). Goes with the lifecycle.py, models.py, agent_route_tiers.json, codex_runtime.py and startup.sh entries below and tests/unit/test_determinity_runtime_switch.py. The switch records the runtime and model in the workspace template.yaml (persist_switched_runtime) so a rebuilt container keeps them."
+    adds: 234
+    reason: "Upstream candidate, carried until it is sent upstream: the post-creation runtime switch, PUT /api/agents/{name}/runtime (requirements/runtimes.md 40.2). Interactive admin only, 409 during a run, in-place recreate with the new runtime and pinned model, optional shared Codex auth mount whose ACL is checked inside the switched container (undone and refused when the agent user cannot use it). Goes with the lifecycle.py, models.py, agent_route_tiers.json, codex_runtime.py and startup.sh entries below and tests/unit/test_determinity_runtime_switch.py. The switch records the runtime and model in the workspace template.yaml (persist_switched_runtime) so a rebuilt container keeps them. PUT /guardrails refuses (409) a disallowed tool Codex cannot enforce on an agent already on codex, as the switch does."
 
   - path: src/backend/services/agent_service/lifecycle.py
     kind: carried
@@ -729,23 +729,23 @@ edits:
     marker: "def _auth_is_shared(codex_home: str) -> bool:"
     marker: "codex_guardrails.write_shims("
     marker: "tool-call cap of {tool_cap} reached"
-    removes: 4
-    adds: 71
-    reason: "Upstream candidate, carried with the runtime switch: a Codex turn with no per-turn model uses the agent's pinned model (AGENT_RUNTIME_MODEL), as the Claude headless path does; and the API-key login never writes an auth.json that resolves into the shared Codex auth directory, whatever it holds or if it is missing. Tests: tests/unit/test_determinity_codex_model.py. Codex 1c: each turn runs with the guardrail shims first on PATH and approval policy never, every output path goes through the leak scan, and a turn past the tool-call cap is killed and answered 422. Tests: tests/unit/test_determinity_codex_guardrails.py."
+    removes: 7
+    adds: 92
+    reason: "Upstream candidate, carried with the runtime switch: a Codex turn with no per-turn model uses the agent's pinned model (AGENT_RUNTIME_MODEL), as the Claude headless path does; and the API-key login never writes an auth.json that resolves into the shared Codex auth directory, whatever it holds or if it is missing. Tests: tests/unit/test_determinity_codex_model.py. Codex 1c: each turn runs with the guardrail shims first on PATH and approval policy never, model commands run in a non-login shell (allow_login_shell=false, so the shims stay on PATH), every output path goes through the leak scan (JSONL parsed before it is redacted, the auth.json token values included), and a turn past the tool-call cap is killed and answered 422. Tests: tests/unit/test_determinity_codex_guardrails.py."
 
   - path: docker/base-image/agent_server/services/codex_guardrails.py
     kind: carried
     marker: "def write_shims("
     removes: 0
-    adds: 133
-    reason: "New file, carried with the runtime switch (Codex 1c): the guardrails the Codex runtime has in place of Claude's hooks. Writes the PATH-front command shims, applies the baseline credential patterns on top of the sanitizer, and holds the tool-call cap and the disallowed-tools set. Tests: tests/unit/test_determinity_codex_guardrails.py."
+    adds: 196
+    reason: "New file, carried with the runtime switch (Codex 1c): the guardrails the Codex runtime has in place of Claude's hooks. Writes the PATH-front command shims, applies the baseline credential patterns, a JWT pattern and the exact auth.json token values on top of the sanitizer, and holds the tool-call cap and the disallowed-tools set. Tests: tests/unit/test_determinity_codex_guardrails.py."
 
   - path: docker/base-image/hooks/codex-shim.py
     kind: carried
     marker: "PATH-front command shim for the Codex runtime."
     removes: 0
-    adds: 205
-    reason: "New file, carried with the runtime switch (Codex 1c): the root-owned logic behind the shim stubs. Applies bash_deny, extra_bash_deny and path_deny from the same baseline the Claude hooks read, logs a deny to the guardrails log and exits 126. Fails closed when no config can be read."
+    adds: 215
+    reason: "New file, carried with the runtime switch (Codex 1c): the root-owned logic behind the shim stubs. Applies bash_deny, extra_bash_deny and path_deny from the same baseline the Claude hooks read, resolves relative paths against the working directory, logs a deny to the guardrails log and exits 126. Fails closed when no config can be read."
 
   - path: docker/base-image/Dockerfile
     kind: carried
