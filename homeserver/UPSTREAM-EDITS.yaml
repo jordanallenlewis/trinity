@@ -730,22 +730,22 @@ edits:
     marker: "codex_guardrails.write_shims("
     marker: "tool-call cap of {tool_cap} reached"
     removes: 7
-    adds: 92
-    reason: "Upstream candidate, carried with the runtime switch: a Codex turn with no per-turn model uses the agent's pinned model (AGENT_RUNTIME_MODEL), as the Claude headless path does; and the API-key login never writes an auth.json that resolves into the shared Codex auth directory, whatever it holds or if it is missing. Tests: tests/unit/test_determinity_codex_model.py. Codex 1c: each turn runs with the guardrail shims first on PATH and approval policy never, model commands run in a non-login shell (allow_login_shell=false, so the shims stay on PATH), every output path goes through the leak scan (JSONL parsed before it is redacted, the auth.json token values included), and a turn past the tool-call cap is killed and answered 422. Tests: tests/unit/test_determinity_codex_guardrails.py."
+    adds: 109
+    reason: "Upstream candidate, carried with the runtime switch: a Codex turn with no per-turn model uses the agent's pinned model (AGENT_RUNTIME_MODEL), as the Claude headless path does; and the API-key login never writes an auth.json that resolves into the shared Codex auth directory, whatever it holds or if it is missing. Tests: tests/unit/test_determinity_codex_model.py. Codex 1c: each turn runs with the guardrail shims first on PATH and approval policy never, model commands run in a non-login shell (allow_login_shell=false, so the shims stay on PATH), every output path goes through the leak scan (JSONL parsed before it is redacted, the auth.json token values included), and a turn past the tool-call cap is killed and answered 422; web search is pinned off with -c, above config.toml, and sub-agent calls count toward the cap. Tests: tests/unit/test_determinity_codex_guardrails.py."
 
   - path: docker/base-image/agent_server/services/codex_guardrails.py
     kind: carried
     marker: "def write_shims("
     removes: 0
-    adds: 206
+    adds: 213
     reason: "New file, carried with the runtime switch (Codex 1c): the guardrails the Codex runtime has in place of Claude's hooks. Writes the PATH-front command shims, applies the baseline credential patterns, a JWT pattern and the exact auth.json token values on top of the sanitizer, and holds the tool-call cap and the disallowed-tools set. Tests: tests/unit/test_determinity_codex_guardrails.py."
 
   - path: docker/base-image/hooks/codex-shim.py
     kind: carried
     marker: "PATH-front command shim for the Codex runtime."
     removes: 0
-    adds: 215
-    reason: "New file, carried with the runtime switch (Codex 1c): the root-owned logic behind the shim stubs. Applies bash_deny, extra_bash_deny and path_deny from the same baseline the Claude hooks read, resolves relative paths against the working directory, logs a deny to the guardrails log and exits 126. Fails closed when no config can be read."
+    adds: 233
+    reason: "New file, carried with the runtime switch (Codex 1c): the root-owned logic behind the shim stubs. Applies bash_deny, extra_bash_deny and path_deny from the same baseline the Claude hooks read, resolves relative paths against the working directory, logs a deny to the guardrails log and exits 126. Reads shell options that take a word before the -c string. Fails closed when no config can be read."
 
   - path: docker/base-image/Dockerfile
     kind: carried
@@ -768,14 +768,14 @@ edits:
     marker: "def _takes_no_claude_token(runtime: Optional[str]) -> bool:"
     marker: "return \"skipped_codex_runtime\""
     removes: 0
-    adds: 44
-    reason: "Upstream candidate, carried with the runtime switch: a switch keeps the agent's subscription row, so the pre-dispatch check, the reactive auto-switch and the token hot-reload (which the key-rollover fan-out and the manual reassignment also use) skip a container on the codex runtime; a Claude subscription token never reaches a Codex container. Tests: tests/unit/test_determinity_codex_subscription_gate.py."
+    adds: 52
+    reason: "Upstream candidate, carried with the runtime switch: a switch keeps the agent's subscription row, so the pre-dispatch check, the reactive auto-switch, the failure walk and the token hot-reload (which the key-rollover fan-out and the manual reassignment also use) skip a container on the codex runtime; a Claude subscription token never reaches a Codex container. Tests: tests/unit/test_determinity_codex_subscription_gate.py."
 
   - path: docs/memory/requirements/runtimes.md
     kind: carried
     marker: "### 40.2 Post-Creation Runtime Switch (Determinity)"
     removes: 2
-    adds: 65
+    adds: 76
     reason: "Upstream candidate, carried with the runtime switch: its requirement (40.2), and the out-of-scope line that named it now points there."
 
   - path: docs/memory/architecture/api-endpoints.md

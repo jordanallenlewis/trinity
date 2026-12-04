@@ -859,9 +859,9 @@ def _finalize_codex_response(
 # ---------------------------------------------------------------------------
 
 # item.type values that represent tool/command activity (vs. agent_message /
-# reasoning / todo_list). Confirmed against codex exec_events.rs ThreadItemDetails;
-# `collab_tool_call` (a sub-agent call) is in the 0.147.0 binary and counts
-# toward the Codex 1c tool-call cap like any other call.
+# reasoning / todo_list). Confirmed against codex exec_events.rs ThreadItemDetails.
+# Codex 1c: `collab_tool_call` (a sub-agent call) is in the 0.147.0 binary and
+# counts toward the tool-call cap like any other call.
 _CODEX_TOOL_ITEM_TYPES = {
     "command_execution",
     "file_change",
