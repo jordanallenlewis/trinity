@@ -669,6 +669,19 @@ if [ "${AGENT_RUNTIME}" = "codex" ]; then
     CODEX_HOME_DIR="${CODEX_HOME:-${AGENT_TMPDIR}/codex}"
     mkdir -p "${CODEX_HOME_DIR}" 2>/dev/null && chmod 700 "${CODEX_HOME_DIR}" 2>/dev/null || \
         echo "  Warning: could not create CODEX_HOME ${CODEX_HOME_DIR}"
+
+    # Determinity: one shared, rotating ChatGPT-plan auth.json (never a copy per
+    # container: refresh tokens are single-use). Codex writes it in place.
+    if [ -f /opt/trinity/codex-auth/auth.json ]; then
+        ln -sfn /opt/trinity/codex-auth/auth.json "${CODEX_HOME_DIR}/auth.json" && \
+            echo "  Codex auth -> shared /opt/trinity/codex-auth/auth.json"
+    elif [ -L "${CODEX_HOME_DIR}/auth.json" ] && \
+         [ "$(readlink "${CODEX_HOME_DIR}/auth.json")" = "/opt/trinity/codex-auth/auth.json" ]; then
+        # The shared mount was dropped (switched without shared_codex_auth):
+        # a link left on the volume would point at nothing.
+        rm -f "${CODEX_HOME_DIR}/auth.json" && \
+            echo "  Removed stale shared Codex auth link"
+    fi
 fi
 
 # Ensure core agent-server dependencies are installed correctly

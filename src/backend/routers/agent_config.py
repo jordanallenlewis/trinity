@@ -1,12 +1,15 @@
 # mcp: permissions.ts (get_agent_capability_grants → GET /capability-grants, read-only, ent#991); everything else — the owner configuration surface (autonomy / timeout / resources / capabilities / tool access — trinity-enterprise#341: no tool reads or writes a profile, agent self-selection is a later grant) and the capability-grant PUT — is a grant, not a use; deliberately unexposed (Invariant #8)
-"""Per-agent configuration endpoints: api-key, autonomy, read-only, tool access, resources, capabilities, capacity, timeout."""
+"""Per-agent configuration endpoints: api-key, autonomy, read-only, tool access, resources, capabilities, capacity, timeout, runtime."""
 import logging
+import os
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from models import (
     User, AgentCapacityUpdate, PublicChannelModelUpdate,
     AgentCapabilityGrant, AgentCapabilityGrants, CapabilityGrantRequest, SkillManagerGrantResult,
+    AgentRuntimeUpdate,
 )
 from database import db
 from dependencies import (
@@ -905,3 +908,177 @@ async def set_agent_capability_grant(
             agent_name, capability, body.granted, admin_user, request=request,
             log=platform_audit_service.log)
     return SkillManagerGrantResult(**result)
+
+
+# ============================================================================
+# Determinity: post-creation runtime switch (upstream docs: "a post-creation
+# runtime-switch endpoint is planned"). Admin-only, idle-only, in-place
+# recreate: the workspace volume, schedules, permissions, tags, MCP key and
+# shared folders stay, because a recreate keeps the container's mounts and the
+# DB rows are not touched. The runtime is read from the container (label
+# `trinity.agent-runtime`, env `AGENT_RUNTIME`), so a switch is a recreate.
+# ============================================================================
+
+# Runtimes a switch may target. `gemini-cli` is refused for now: nothing in
+# this fork runs or tests it.
+_SWITCHABLE_RUNTIMES = ("claude-code", "codex")
+# Where the shared, rotating Codex auth directory is mounted in the container.
+# A directory, never the file: later Codex releases rewrite auth.json by a
+# rename inside its directory, and a rename breaks a single-file bind mount.
+CODEX_AUTH_MOUNT = "/opt/trinity/codex-auth"
+CODEX_AUTH_FILE = f"{CODEX_AUTH_MOUNT}/auth.json"
+# Run inside the switched container as the agent user (uid 1000): the shared
+# file must be readable and writable (token refresh) and its directory writable
+# (a rename-based refresh). On the host that is a POSIX ACL on both.
+_SHARED_AUTH_PROBE = ["sh", "-c", 'test -r "$1" && test -w "$1" && test -w "$2"',
+                      "sh", CODEX_AUTH_FILE, CODEX_AUTH_MOUNT]
+# A model id reaches the CLI argv (`-m <id>`) and the env, so it is held to a
+# plain id: no leading dash, no spaces, no shell or TOML characters.
+_RUNTIME_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+
+
+def _codex_shared_auth_dir() -> str:
+    """Host directory holding the one shared Codex auth.json (backend env)."""
+    return (os.environ.get("CODEX_SHARED_AUTH_DIR") or "").strip()
+
+
+@router.put("/{agent_name}/runtime")
+async def set_agent_runtime(
+    agent_name: str,
+    body: AgentRuntimeUpdate,
+    request: Request,
+    current_user: User = Depends(require_admin),
+):
+    """Switch an agent's execution runtime after creation (interactive admin).
+
+    A GRANT, not a use: on the codex runtime the Claude hooks (Bash deny-list,
+    credential-file protection, leak scan) and turn caps do not run, so the
+    switch is gated like the capability-grant route (ent#1030): an admin in a
+    signed-in session. An agent key, the system key and an admin's own MCP
+    key are refused.
+
+    Refuses with 409 while the agent has a running execution (a recreate would
+    kill the turn). The container is recreated with ``AGENT_RUNTIME``, the
+    ``trinity.agent-runtime`` label and ``AGENT_RUNTIME_MODEL`` set from the
+    body; a stopped agent stays stopped. With ``shared_codex_auth`` the host
+    directory ``CODEX_SHARED_AUTH_DIR`` is mounted at ``/opt/trinity/codex-auth``;
+    any other switch drops that mount. The shared-auth switch needs a running
+    agent: after the recreate the agent user must be able to read and write the
+    shared file and write its directory, or the switch is undone (previous
+    runtime and model, no mount) and refused with 409. Undo: the same call with
+    ``{"type": "claude-code"}``.
+    """
+    assert_interactive_admin(current_user)  # the one spelling of the grant gate (ent#1030)
+    import asyncio
+
+    from services.agent_service import recreate_container_with_updated_config
+    from services.docker_service import (
+        execute_command_in_container,
+        get_agent_runtime,
+        read_runtime_model,
+    )
+    from services.subscription_auto_switch import agent_switch_lock
+
+    runtime = (body.type or "").strip().lower()
+    if runtime not in _SWITCHABLE_RUNTIMES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"runtime must be one of {', '.join(_SWITCHABLE_RUNTIMES)}",
+        )
+    model = (body.model or "").strip() or None
+    if model is not None and not _RUNTIME_MODEL_RE.match(model):
+        raise HTTPException(status_code=422, detail="model is not a valid model id")
+    binds = None
+    if body.shared_codex_auth:
+        if runtime != "codex":
+            raise HTTPException(status_code=422, detail="shared_codex_auth needs runtime codex")
+        auth_dir = _codex_shared_auth_dir()
+        if not auth_dir:
+            raise HTTPException(
+                status_code=503,
+                detail="shared Codex auth is not configured (CODEX_SHARED_AUTH_DIR unset)",
+            )
+        binds = {auth_dir: {"bind": CODEX_AUTH_MOUNT, "mode": "rw"}}
+
+    container = get_agent_container(agent_name)
+    if not container:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    if binds and getattr(container, "status", None) != "running":
+        raise HTTPException(
+            status_code=409,
+            detail="start the agent first: the shared Codex auth check runs inside it",
+        )
+
+    # The per-agent switch lock serialises this recreate with a SUB-003
+    # credential switch on the same agent. Check-then-recreate, as in
+    # subscription_service._restart_connected_agents: a turn admitted between
+    # the check and the recreate is killed; the window is the recreate's start.
+    async with await agent_switch_lock(agent_name):
+        if db.agent_has_running_execution(agent_name):
+            raise HTTPException(
+                status_code=409,
+                detail="agent has a running execution; retry when it is idle",
+            )
+        previous = get_agent_runtime(agent_name)
+        previous_model = await asyncio.to_thread(read_runtime_model, agent_name)
+        owner = db.get_agent_owner(agent_name)
+        owner_username = (owner or {}).get("owner_username") or "system"
+        await recreate_container_with_updated_config(
+            agent_name, container, owner_username,
+            runtime=runtime,
+            env_overrides={"AGENT_RUNTIME_MODEL": model or ""},
+            extra_binds=binds,
+            drop_bind_targets=None if binds else {CODEX_AUTH_MOUNT},
+            require_running=False,
+            preserve_run_state=True,
+        )
+        if binds:
+            switched = get_agent_container(agent_name)
+            probe = await execute_command_in_container(
+                switched.name, _SHARED_AUTH_PROBE, timeout=20, user="developer",
+            ) if switched else {"exit_code": 1}
+            if probe.get("exit_code") != 0:
+                # Undo before refusing: the agent goes back to what it ran.
+                await recreate_container_with_updated_config(
+                    agent_name, switched or container, owner_username,
+                    runtime=previous,
+                    env_overrides={"AGENT_RUNTIME_MODEL": previous_model or ""},
+                    drop_bind_targets={CODEX_AUTH_MOUNT},
+                    require_running=False,
+                    preserve_run_state=True,
+                )
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "shared Codex auth is not usable by the agent user (uid 1000): "
+                        "it needs read and write on auth.json and write on its "
+                        "directory (POSIX ACL on the host, e.g. setfacl -m u:1000:rwx "
+                        "on the directory and u:1000:rw on the file). The switch was "
+                        f"undone; the agent runs {previous} again."
+                    ),
+                )
+
+    await platform_audit_service.log(
+        event_type=AuditEventType.CONFIGURATION,
+        event_action="update_agent_runtime",
+        source="api",
+        actor_user=current_user,
+        actor_ip=request.client.host if request.client else None,
+        target_type="agent",
+        target_id=agent_name,
+        endpoint=request.scope["path"],
+        request_id=getattr(request.state, "request_id", None),
+        details={
+            "previous_runtime": previous,
+            "runtime": runtime,
+            "model": model,
+            "shared_codex_auth": bool(binds),
+        },
+    )
+    return {
+        "agent_name": agent_name,
+        "previous_runtime": previous,
+        "runtime": runtime,
+        "model": model,
+        "shared_codex_auth": bool(binds),
+    }

@@ -319,9 +319,36 @@ AUTH-only counting and the SUB-003 auth switch stay inert for Codex.
 
 **Out of scope (fast-follow):** shared subprocess-helper DRY extraction; Session-tab
 cached-UUID resume for Codex; backend reading `ExecutionMetadata.error_code`
-directly; Codex SSE streaming; vision/images; a post-creation runtime-switch
-endpoint. See the [Harness Authoring Guide](harness-authoring-guide.md) for adding
+directly; Codex SSE streaming; vision/images. (The post-creation runtime switch
+is §40.2.) See the [Harness Authoring Guide](harness-authoring-guide.md) for adding
 a fourth runtime.
+
+### 40.2 Post-Creation Runtime Switch (Determinity)
+
+`PUT /api/agents/{name}/runtime` with `{type, model, shared_codex_auth}` moves an
+existing agent between `claude-code` and `codex` (`gemini-cli` refused for now).
+
+- **Gate:** interactive admin only (`require_admin` + `assert_interactive_admin`).
+  A switch to Codex turns the Claude hooks off, so it is a grant, not a use.
+- **Idle only:** 409 while the agent has a running execution.
+- **In place:** the container is recreated with `AGENT_RUNTIME`, the
+  `trinity.agent-runtime` label and `AGENT_RUNTIME_MODEL`. The workspace volume,
+  schedules, permissions, tags and MCP key stay; a stopped agent stays stopped.
+  The new runtime decides the credential rules on that recreate, so a Claude
+  subscription token never reaches a Codex container and comes back on the
+  switch back.
+- **Model:** `model` must be a plain model id (422 otherwise). A Codex turn
+  without a per-turn model uses the pinned one (`-m`), as Claude turns already do.
+- **Shared Codex auth:** with `shared_codex_auth` (codex only), the backend's
+  `CODEX_SHARED_AUTH_DIR` host directory is mounted at `/opt/trinity/codex-auth`
+  (503 when unset). Any other switch drops that mount. The agent must be
+  running: after the recreate the agent user (uid 1000) must read and write
+  `auth.json` and write its directory (a POSIX ACL on the host), or the switch
+  is undone and refused with 409. `startup.sh` links `$CODEX_HOME/auth.json`
+  into the mount, so a token refresh by any agent updates the one shared file,
+  and the platform never writes an API-key login into it (missing file included).
+- **Undo:** the same call with `{"type": "claude-code"}`. Every switch is audited
+  (`configuration` / `update_agent_runtime`).
 
 ---
 

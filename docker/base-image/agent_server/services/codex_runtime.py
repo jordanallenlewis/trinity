@@ -455,6 +455,28 @@ _AUTH_MATERIALIZE_LOCK = asyncio.Lock()
 # ``codex login`` is a local file write; it must never hang a turn.
 _LOGIN_TIMEOUT_SECONDS = 30
 
+# Determinity (runtime switch): the shared Codex auth directory, mounted when
+# the agent was switched with ``shared_codex_auth``. startup.sh links
+# ``$CODEX_HOME/auth.json`` into it. Codex refreshes the file through the link
+# (0.147.0 truncates and writes in place; later releases resolve the link and
+# rename inside this directory), so every agent sharing it stays current.
+_SHARED_CODEX_AUTH_DIR = "/opt/trinity/codex-auth"
+
+
+def _auth_is_shared(codex_home: str) -> bool:
+    """True when ``$CODEX_HOME/auth.json`` resolves into the shared directory.
+
+    Resolved even when the link dangles (the shared file briefly missing): the
+    platform must never write there, because one API-key login would replace
+    the subscription credential of every agent that shares it.
+    """
+    try:
+        target = os.path.realpath(os.path.join(codex_home, "auth.json"))
+    except (OSError, ValueError):
+        return False
+    shared = os.path.realpath(_SHARED_CODEX_AUTH_DIR)
+    return target == shared or target.startswith(shared + os.sep)
+
 
 # Tri-state, because "no file" and "a file I cannot parse" must NOT collapse:
 # the first is safe to write, the second is a credential of unknown provenance
@@ -556,8 +578,11 @@ def _needs_api_key_login(codex_home: str, api_key: str) -> bool:
 
     False for: a subscription credential, an auth.json we cannot classify, and
     one that already carries this exact key (so the common path is one small
-    file read per turn, not a subprocess).
+    file read per turn, not a subprocess). False, too, for the shared Codex
+    auth file, whatever it holds or if it is missing (Determinity).
     """
+    if _auth_is_shared(codex_home):
+        return False
     state, data = _read_auth_json(codex_home)
     if state == _AUTH_UNREADABLE:
         return False
@@ -1191,6 +1216,12 @@ class CodexRuntime(AgentRuntime):
         concurrent_reader: bool = False,
     ) -> Tuple[str, List[ExecutionLogEntry], ExecutionMetadata, List[Dict], Optional[str]]:
         execution_id = execution_id or str(uuid.uuid4())
+        # Determinity (runtime switch): a headless turn (task, pull, callback)
+        # carries no model from the backend for a non-Claude agent, so without
+        # this fallback the agent's pinned model (`AGENT_RUNTIME_MODEL`, set at
+        # create or by `PUT /runtime`) never reached `-m` and Codex ran its own
+        # config default. Same fallback as the Claude headless path.
+        model = model or agent_state.current_model
 
         api_key = _load_openai_api_key()
         codex_home = _ensure_codex_home()

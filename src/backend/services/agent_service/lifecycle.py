@@ -1003,6 +1003,9 @@ async def recreate_container_with_updated_config(
     *,
     full_capabilities: Optional[bool] = None,
     env_overrides: Optional[dict] = None,
+    runtime: Optional[str] = None,
+    extra_binds: Optional[dict] = None,
+    drop_bind_targets: Optional[set] = None,
     require_running: bool = True,
     preserve_run_state: bool = False,
 ):
@@ -1065,6 +1068,18 @@ async def recreate_container_with_updated_config(
             did, the checker would keep demanding a recreate the writer never
             satisfies (infinite recreate loop — the hazard this module already
             documents for the guardrails/PAT matchers).
+        runtime: Determinity (runtime switch) — the execution runtime the
+            replacement runs. Written to ``AGENT_RUNTIME`` and the
+            ``trinity.agent-runtime`` label BEFORE the credential juggle below,
+            which picks Claude or non-Claude rules from the runtime. Applied at
+            the end (like ``env_overrides``) it would be too late: a switch to
+            Codex would carry a Claude subscription token, and a switch back
+            would lose it. ``None`` keeps the old container's runtime.
+        extra_binds: Determinity (shared Codex auth) — host binds added to the
+            replacement. Carried forward by every later recreate through the
+            old ``Mounts`` replay, so they stay until dropped.
+        drop_bind_targets: container paths whose carried-forward mounts are
+            removed (how a switch away from Codex drops the shared auth mount).
     """
     # #2092: the precondition, enforced rather than assumed. Read BEFORE any
     # work, so a refusal costs nothing and cannot half-recreate.
@@ -1092,6 +1107,9 @@ async def recreate_container_with_updated_config(
     validate_base_image(image)
     env_vars = {e.split("=", 1)[0]: e.split("=", 1)[1] for e in old_config.get("Env", []) if "=" in e}
     labels = old_config.get("Labels", {})
+    if runtime:
+        env_vars['AGENT_RUNTIME'] = runtime
+        labels['trinity.agent-runtime'] = runtime
 
     # #1098: redirect scratch (pip/npm/build) off the 100 MB noexec /tmp tmpfs
     # onto the disk-backed home volume. setdefault so a template/user-set TMPDIR
@@ -1113,6 +1131,11 @@ async def recreate_container_with_updated_config(
         or labels.get('trinity.agent-runtime')
         or 'claude-code'
     )
+    # Determinity: the runtime under the name a host egress fence keys on. Set
+    # on every recreate from the runtime the container will run (env first, as
+    # the agent server reads it), so an agent created before this label existed
+    # gains it on its next recreate and the two can never disagree.
+    labels['trinity.runtime'] = _runtime
     _is_claude_runtime = is_claude_runtime(_runtime)
     subscription_id = db.get_agent_subscription_id(agent_name)
     has_subscription = subscription_id is not None
@@ -1348,6 +1371,14 @@ async def recreate_container_with_updated_config(
     # coerced to str because they go straight into the Docker `environment` dict.
     if env_overrides:
         env_vars.update({str(k): str(v) for k, v in env_overrides.items() if k})
+    # Determinity (shared Codex auth): host binds added once here are carried
+    # forward by every later recreate (old `Mounts` replay above), so a switch
+    # away names the mount to drop.
+    if drop_bind_targets:
+        volumes = {src: spec for src, spec in volumes.items()
+                   if spec.get("bind") not in drop_bind_targets}
+    if extra_binds:
+        volumes.update(extra_binds)
 
     try:
         new_container = await _provision_folders_and_run_agent_container(
@@ -1856,6 +1887,7 @@ async def recreate_missing_container(agent_name: str):
         "trinity.created": utc_now_iso(),
         "trinity.template": template_name,
         "trinity.agent-runtime": runtime,
+        "trinity.runtime": runtime,  # Determinity: fence label, equal by construction
         "trinity.full-capabilities": str(full_capabilities).lower(),
     }
 
