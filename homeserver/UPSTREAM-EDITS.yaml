@@ -737,7 +737,7 @@ edits:
     kind: carried
     marker: "def write_shims("
     removes: 0
-    adds: 196
+    adds: 206
     reason: "New file, carried with the runtime switch (Codex 1c): the guardrails the Codex runtime has in place of Claude's hooks. Writes the PATH-front command shims, applies the baseline credential patterns, a JWT pattern and the exact auth.json token values on top of the sanitizer, and holds the tool-call cap and the disallowed-tools set. Tests: tests/unit/test_determinity_codex_guardrails.py."
 
   - path: docker/base-image/hooks/codex-shim.py

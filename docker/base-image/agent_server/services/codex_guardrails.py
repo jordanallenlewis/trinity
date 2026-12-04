@@ -121,15 +121,25 @@ def leak_scan(text: str, guardrails: Optional[dict] = None,
 
 def leak_scan_obj(value, guardrails: Optional[dict] = None,
                   secrets: Iterable[str] = (), _depth: int = 0):
-    """`leak_scan` on every string inside a parsed JSONL event (keys kept).
+    """`leak_scan` on every string inside a parsed JSONL event, keys included.
     Scanning the parsed value, not the raw line, keeps the JSON intact: a
-    pattern that ran past a closing quote used to drop the whole line."""
+    pattern that ran past a closing quote used to drop the whole line. A key
+    that redacts to one already present gets a `#n` suffix so no value is lost."""
     if _depth > 20:
         return REDACTION_PLACEHOLDER
     if isinstance(value, str):
         return leak_scan(value, guardrails, secrets)
     if isinstance(value, dict):
-        return {k: leak_scan_obj(v, guardrails, secrets, _depth + 1) for k, v in value.items()}
+        out = {}
+        for k, v in value.items():
+            key = leak_scan(k, guardrails, secrets) if isinstance(k, str) else k
+            if key in out:
+                n = 2
+                while f"{key}#{n}" in out:
+                    n += 1
+                key = f"{key}#{n}"
+            out[key] = leak_scan_obj(v, guardrails, secrets, _depth + 1)
+        return out
     if isinstance(value, list):
         return [leak_scan_obj(v, guardrails, secrets, _depth + 1) for v in value]
     return value

@@ -425,6 +425,20 @@ def test_any_jwt_is_redacted_without_the_auth_file():
     assert FAKE_JWT not in codex_guardrails.leak_scan(f"token {FAKE_JWT} end", {})
 
 
+def test_a_token_is_redacted_as_a_key_and_inside_a_list():
+    secret = "plain-auth-value-0123456789"
+    event = {"item": {"arguments": {FAKE_JWT: "v1", secret: "v2", f"x {FAKE_JWT}": "v3", "ok": "kept"},
+                      "result": ["plain", f"jwt {FAKE_JWT}", [FAKE_JWT, secret]]}}
+    out = codex_guardrails.leak_scan_obj(event, {}, secrets=(secret,))
+    dumped = json.dumps(out)
+    assert FAKE_JWT not in dumped and secret not in dumped
+    args = out["item"]["arguments"]
+    assert args["ok"] == "kept"
+    assert len(args) == 4  # two keys that redact alike both survive
+    assert sorted(v for k, v in args.items() if k != "ok") == ["v1", "v2", "v3"]
+    assert out["item"]["result"][0] == "plain"
+
+
 def test_a_tool_call_whose_command_the_sanitizer_would_break_is_still_counted(tmp_path, monkeypatch):
     """`MY_TOKEN="a b" cmd`: redacting the raw line used to break its JSON, so
     the line was dropped and the call never counted. The cap counts it now."""
