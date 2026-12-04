@@ -659,7 +659,7 @@ edits:
     marker: "drop_bind_targets=None if binds else {CODEX_AUTH_MOUNT},"
     marker: "_SHARED_AUTH_PROBE = [\"sh\", \"-c\", 'test -r \"$1\" && test -w \"$1\" && test -w \"$2\"',"
     removes: 1
-    adds: 178
+    adds: 189
     reason: "Upstream candidate, carried until it is sent upstream: the post-creation runtime switch, PUT /api/agents/{name}/runtime (requirements/runtimes.md 40.2). Interactive admin only, 409 during a run, in-place recreate with the new runtime and pinned model, optional shared Codex auth mount whose ACL is checked inside the switched container (undone and refused when the agent user cannot use it). Goes with the lifecycle.py, models.py, agent_route_tiers.json, codex_runtime.py and startup.sh entries below and tests/unit/test_determinity_runtime_switch.py."
 
   - path: src/backend/services/agent_service/lifecycle.py
@@ -671,6 +671,13 @@ edits:
     removes: 0
     adds: 32
     reason: "Upstream candidate, carried with the runtime switch: recreate_container_with_updated_config takes runtime (set before the credential rules, so they follow the new runtime), extra_binds and drop_bind_targets. Every recreate, and recreate_missing_container, also writes the trinity.runtime label (the name a host egress fence keys on) from the same runtime value as trinity.agent-runtime."
+
+  - path: src/backend/services/agent_service/helpers.py
+    kind: carried
+    marker: "    if not is_claude_runtime(container_runtime):"
+    removes: 0
+    adds: 12
+    reason: "Upstream candidate, carried with the runtime switch: check_api_key_env_matches resolves the container's runtime the way the recreate does (AGENT_RUNTIME env, then the trinity.agent-runtime label) and, for a non-Claude runtime, only requires that no Claude token is present. Without it an agent switched off Claude that keeps its subscription row is recreated on every start."
 
   - path: src/backend/services/agent_service/crud.py
     kind: carried

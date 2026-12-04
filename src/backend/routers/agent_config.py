@@ -1014,6 +1014,17 @@ async def set_agent_runtime(
     # subscription_service._restart_connected_agents: a turn admitted between
     # the check and the recreate is killed; the window is the recreate's start.
     async with await agent_switch_lock(agent_name):
+        # Read again under the lock: a credential restart that held it may
+        # have replaced the container, and the recreate must start from the
+        # one that runs now.
+        container = get_agent_container(agent_name)
+        if not container:
+            raise HTTPException(status_code=404, detail="Agent not found")
+        if binds and getattr(container, "status", None) != "running":
+            raise HTTPException(
+                status_code=409,
+                detail="start the agent first: the shared Codex auth check runs inside it",
+            )
         if db.agent_has_running_execution(agent_name):
             raise HTTPException(
                 status_code=409,

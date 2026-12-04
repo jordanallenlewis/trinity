@@ -366,3 +366,124 @@ def test_every_label_site_writes_both_runtime_labels_from_one_value():
     missing_src = inspect.getsource(lifecycle.recreate_missing_container)
     assert '"trinity.agent-runtime": runtime,' in missing_src
     assert '"trinity.runtime": runtime,' in missing_src
+
+
+def test_start_check_accepts_what_the_recreate_wrote_for_each_runtime(monkeypatch):
+    """The start-time check (`check_api_key_env_matches`) must accept the env
+    the recreate itself writes, or every start recreates again and kills a
+    turn in flight. The subscription row stays after a switch to codex, so
+    the check has to follow the container's runtime like the recreate does."""
+    from services.agent_service import helpers
+
+    claude_env = {"AGENT_NAME": AGENT, "AGENT_RUNTIME": "claude-code",
+                  "CLAUDE_CODE_OAUTH_TOKEN": "sub-token"}
+    claude_labels = {"trinity.agent-name": AGENT, "trinity.agent-runtime": "claude-code"}
+    env, labels, vols = _recreate(
+        monkeypatch, _old(claude_env, claude_labels, [WORKSPACE]),
+        runtime="codex", require_running=False, preserve_run_state=True,
+    )
+    for name, val in (("get_agent_subscription_id", "sub-1"),
+                      ("get_subscription_token", "sub-token"),
+                      ("get_use_platform_api_key", False)):
+        monkeypatch.setattr(helpers.db, name, (lambda v: (lambda *a, **k: v))(val))
+
+    codex = _old(env, labels, _as_mounts(vols))
+    assert helpers.check_api_key_env_matches(codex, AGENT) is True
+    # ...and stays accepted after any further recreate.
+    env2, labels2, vols2 = _recreate(monkeypatch, codex)
+    assert helpers.check_api_key_env_matches(_old(env2, labels2, _as_mounts(vols2)), AGENT) is True
+    # A Claude token on a codex container is still a mismatch.
+    leaked = _old({**env, "CLAUDE_CODE_OAUTH_TOKEN": "sub-token"}, labels, [WORKSPACE])
+    assert helpers.check_api_key_env_matches(leaked, AGENT) is False
+    # Label only (no AGENT_RUNTIME env) resolves the same way as the recreate.
+    label_only = _old({k: v for k, v in env.items() if k != "AGENT_RUNTIME"}, labels, [WORKSPACE])
+    assert helpers.check_api_key_env_matches(label_only, AGENT) is True
+
+    # Back on claude-code the subscription rule applies unchanged.
+    env3, labels3, vols3 = _recreate(
+        monkeypatch, codex, runtime="claude-code",
+        require_running=False, preserve_run_state=True,
+    )
+    assert helpers.check_api_key_env_matches(_old(env3, labels3, _as_mounts(vols3)), AGENT) is True
+    no_token = _old({k: v for k, v in env3.items() if k != "CLAUDE_CODE_OAUTH_TOKEN"},
+                    labels3, [WORKSPACE])
+    assert helpers.check_api_key_env_matches(no_token, AGENT) is False
+
+
+def _tracking_lock(monkeypatch):
+    """Replace the per-agent switch lock with one that records whether it is
+    held, so a test can see what ran inside it."""
+    import contextlib
+    import services.subscription_auto_switch as sas
+
+    held = {"now": False, "taken": 0}
+
+    @contextlib.asynccontextmanager
+    async def _cm():
+        held["now"] = True
+        held["taken"] += 1
+        try:
+            yield
+        finally:
+            held["now"] = False
+
+    async def _lock(name):
+        assert name == AGENT
+        return _cm()
+
+    monkeypatch.setattr(sas, "agent_switch_lock", _lock)
+    return held
+
+
+def test_run_check_and_recreate_happen_under_the_switch_lock(runtime_api, monkeypatch):
+    held = _tracking_lock(monkeypatch)
+    seen = []
+    runtime_api.state["running"] = False
+    import routers.agent_config as ac
+    orig = ac.db.agent_has_running_execution
+    monkeypatch.setattr(ac.db, "agent_has_running_execution",
+                        lambda name: (seen.append(("run_check", held["now"])), orig(name))[1])
+    runtime_api.recreate.side_effect = lambda *a, **k: seen.append(("recreate", held["now"]))
+
+    r = runtime_api.call({"type": "codex"})
+    assert r.status_code == 200, r.text
+    assert held["taken"] == 1
+    assert seen == [("run_check", True), ("recreate", True)]
+
+
+def test_recreate_starts_from_the_container_read_under_the_lock(runtime_api, monkeypatch):
+    """A credential restart that held the lock may have replaced the
+    container; the switch must recreate the one that runs now."""
+    _tracking_lock(monkeypatch)
+    import routers.agent_config as ac
+    old = runtime_api.container
+    replacement = SimpleNamespace(status="running", name=f"agent-{AGENT}")
+    calls = {"n": 0}
+
+    def _get(name):
+        if name != AGENT:
+            return None
+        calls["n"] += 1
+        return old if calls["n"] == 1 else replacement
+
+    monkeypatch.setattr(ac, "get_agent_container", _get)
+    r = runtime_api.call({"type": "codex"})
+    assert r.status_code == 200, r.text
+    args, _ = runtime_api.recreate.call_args
+    assert args[1] is replacement
+
+
+def test_container_gone_under_the_lock_is_404_and_nothing_audited(runtime_api, monkeypatch):
+    _tracking_lock(monkeypatch)
+    import routers.agent_config as ac
+    calls = {"n": 0}
+
+    def _get(name):
+        calls["n"] += 1
+        return runtime_api.container if calls["n"] == 1 else None
+
+    monkeypatch.setattr(ac, "get_agent_container", _get)
+    r = runtime_api.call({"type": "codex"})
+    assert r.status_code == 404
+    runtime_api.recreate.assert_not_called()
+    runtime_api.audit.assert_not_called()

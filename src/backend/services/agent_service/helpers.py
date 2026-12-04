@@ -664,6 +664,18 @@ def check_api_key_env_matches(container, agent_name: str) -> bool:
     has_api_key = "ANTHROPIC_API_KEY" in env_dict and env_dict["ANTHROPIC_API_KEY"]
     has_oauth_token = "CLAUDE_CODE_OAUTH_TOKEN" in env_dict and env_dict["CLAUDE_CODE_OAUTH_TOKEN"]
 
+    # Same runtime resolution and rule as the recreate's credential juggle: a
+    # non-Claude runtime only must not carry a Claude token. Without this, an
+    # agent switched off Claude with its subscription row kept would be
+    # recreated on every start (the recreate never adds the token back).
+    container_runtime = (
+        env_dict.get("AGENT_RUNTIME")
+        or (container.attrs.get("Config", {}).get("Labels") or {}).get("trinity.agent-runtime")
+        or "claude-code"
+    )
+    if not is_claude_runtime(container_runtime):
+        return not has_oauth_token
+
     # Subscription takes priority — if assigned, must have token and NOT have API key
     subscription_id = db.get_agent_subscription_id(agent_name)
     if subscription_id is not None:
