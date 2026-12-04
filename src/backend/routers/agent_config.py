@@ -849,6 +849,25 @@ async def set_agent_guardrails(
         raise HTTPException(status_code=404, detail="Agent not found")
 
     cleaned = _validate_guardrails_payload(body)
+    # Codex 1c: on an agent already running codex, a disallowed tool Codex has
+    # no toggle for would be stored and silently not enforced. Refuse it the
+    # way the runtime switch does.
+    try:
+        runtime = container.labels.get("trinity.agent-runtime") or ""
+    except Exception:
+        runtime = ""
+    if runtime == "codex":
+        unenforceable = [t for t in (cleaned.get("disallowed_tools") or [])
+                         if t not in _CODEX_ENFORCED_DISALLOWED]
+        if unenforceable:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "disallowed_tools cannot be enforced on the codex runtime: "
+                    f"{', '.join(str(t) for t in unenforceable)}. Switch the agent "
+                    "back to its Claude runtime first, or leave them out."
+                ),
+            )
     # trinity-enterprise#341: the stored tool-access profile is kept (never
     # taken from the body), and once one is stored the tool list belongs to it.
     from services.agent_service.tool_access import apply_guardrails_put
@@ -937,6 +956,13 @@ _SHARED_AUTH_PROBE = ["sh", "-c", 'test -r "$1" && test -w "$1" && test -w "$2"'
 _RUNTIME_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 
 
+# Claude tool names Codex can enforce (web search is off in `codex exec`). Must
+# equal docker/base-image/agent_server/services/codex_guardrails.py
+# CODEX_ENFORCED_DISALLOWED (pinned by a test). Any other disallowed tool has
+# no Codex toggle, so an agent that has one is not switched to codex.
+_CODEX_ENFORCED_DISALLOWED = frozenset({"WebSearch"})
+
+
 def _codex_shared_auth_dir() -> str:
     """Host directory holding the one shared Codex auth.json (backend env)."""
     return (os.environ.get("CODEX_SHARED_AUTH_DIR") or "").strip()
@@ -972,6 +998,7 @@ async def set_agent_runtime(
     import asyncio
 
     from services.agent_service import recreate_container_with_updated_config
+    from services.agent_service.lifecycle import persist_switched_runtime
     from services.docker_service import (
         execute_command_in_container,
         get_agent_runtime,
@@ -988,6 +1015,20 @@ async def set_agent_runtime(
     model = (body.model or "").strip() or None
     if model is not None and not _RUNTIME_MODEL_RE.match(model):
         raise HTTPException(status_code=422, detail="model is not a valid model id")
+    if runtime == "codex":
+        # The Claude hooks and `disallowed_tools` do not run under Codex: an
+        # agent whose deny list cannot be enforced there stays where it is.
+        disallowed = (db.get_guardrails_config(agent_name) or {}).get("disallowed_tools") or []
+        unenforceable = [t for t in disallowed if t not in _CODEX_ENFORCED_DISALLOWED]
+        if unenforceable:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "disallowed_tools cannot be enforced on the codex runtime: "
+                    f"{', '.join(str(t) for t in unenforceable)}. Remove them from the "
+                    "agent's tool access first, or keep the agent on its current runtime."
+                ),
+            )
     binds = None
     if body.shared_codex_auth:
         if runtime != "codex":
@@ -1068,6 +1109,9 @@ async def set_agent_runtime(
                         f"undone; the agent runs {previous} again."
                     ),
                 )
+        # Record the switch where a rebuild of a removed container reads it.
+        persisted = await persist_switched_runtime(
+            agent_name, runtime, model)
 
     await platform_audit_service.log(
         event_type=AuditEventType.CONFIGURATION,
@@ -1084,6 +1128,7 @@ async def set_agent_runtime(
             "runtime": runtime,
             "model": model,
             "shared_codex_auth": bool(binds),
+            "recorded_in_template": persisted,
         },
     )
     return {

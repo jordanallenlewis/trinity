@@ -336,7 +336,54 @@ existing agent between `claude-code` and `codex` (`gemini-cli` refused for now).
   schedules, permissions, tags and MCP key stay; a stopped agent stays stopped.
   The new runtime decides the credential rules on that recreate, so a Claude
   subscription token never reaches a Codex container and comes back on the
-  switch back.
+  switch back. The switch keeps the agent's subscription row, so the paths that
+  push that row's token into a running container (the pre-dispatch check, the
+  reactive auto-switch, the key-rollover fan-out and a manual reassignment)
+  skip a container on the codex runtime.
+- **Recorded for a rebuild:** the switch also writes the runtime and model into
+  the workspace `template.yaml`, so a removed container comes back on the
+  runtime it was switched to. The shared auth mount is not recorded (the file
+  is agent-writable); repeat the switch with `shared_codex_auth` after a
+  rebuild. Switching back removes the shared `auth.json` link from CODEX_HOME
+  at the next start.
+- **Guardrails on Codex (1c):** the Claude hooks do not run, so the Codex
+  runtime puts command shims first on PATH (`hooks/codex-shim.py`, stubs written
+  by `codex_guardrails.write_shims` each turn): commands the baseline denies
+  (force push, root deletion, remote script into a shell, ...) exit 126 and are
+  logged to the guardrails log, and the common file readers refuse the baseline
+  `path_deny` paths (a relative path is resolved against the working
+  directory). Model commands run in a non-login shell
+  (`allow_login_shell=false`), because a login shell rebuilds PATH and drops
+  the shims. The shims are cooperative, not a sandbox: they do not cover a
+  command called by absolute path (Codex starting its own shell as `/bin/bash`
+  included; the `command -v cat` check below does not prove the shell shim), a
+  reader with no shim (an interpreter such as `python3` opening the file
+  itself), a file a shimmed reader gets on stdin (`cat < file`), from a
+  directory argument (`grep -r`) or from an option-attached path
+  (`--file=PATH`), or a shell that resets PATH, and the agent user can write
+  the shim stubs and the guardrails log. The container is
+  the boundary. Whether `codex exec` honours exec-policy `forbidden` rules is
+  not verified, so the shim is the mechanism. Approval policy is `never` and
+  web search is pinned off on the command line (`web_search="disabled"` and
+  the two older feature flags), above anything `config.toml` says. Every output path (JSONL stream, stderr, the
+  `-o` file, the final message) is scanned with the sanitizer, the baseline
+  `credential_patterns`, a JWT pattern and the exact token values of the
+  agent's (shared) `auth.json`. A JSONL line is parsed before it is redacted,
+  so a redaction never drops a line. The scan works on each string as
+  written: a token split across strings or lines, or encoded (base64), passes.
+  A turn that passes the guardrails tool-call cap (`max_turns_chat` /
+  `max_turns_task`, tightened, never raised, by the task's `max_turns`) is
+  killed and answered 422. A switch to codex is refused with
+  409 for an agent whose `disallowed_tools` names anything but `WebSearch`,
+  and so is a `PUT /guardrails` that sets such a tool on an agent already on
+  codex. Go-live check: in a real codex turn, `command -v cat` resolves into
+  the `-shims` directory. Network
+  egress is the host's fence. Protected paths are refused at the shim, not
+  unmounted: the shared `auth.json` stays rw for Codex itself. A codex agent
+  keeps its Claude subscription row but is never moved between Claude
+  subscriptions or sent a Claude token (pre-dispatch check, reactive switch,
+  failure walk, hot reload); the check reads the container's runtime label and,
+  when Docker cannot be read, behaves as for claude-code.
 - **Model:** `model` must be a plain model id (422 otherwise). A Codex turn
   without a per-turn model uses the pinned one (`-m`), as Claude turns already do.
 - **Shared Codex auth:** with `shared_codex_auth` (codex only), the backend's

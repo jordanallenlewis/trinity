@@ -682,6 +682,15 @@ if [ "${AGENT_RUNTIME}" = "codex" ]; then
         rm -f "${CODEX_HOME_DIR}/auth.json" && \
             echo "  Removed stale shared Codex auth link"
     fi
+else
+    # Switched back off codex: the link in CODEX_HOME would point at the shared
+    # auth file. Only a link to exactly that path is removed, never a file.
+    STALE_CODEX_AUTH="${CODEX_HOME:-${AGENT_TMPDIR}/codex}/auth.json"
+    if [ -L "${STALE_CODEX_AUTH}" ] && \
+       [ "$(readlink "${STALE_CODEX_AUTH}")" = "/opt/trinity/codex-auth/auth.json" ]; then
+        rm -f "${STALE_CODEX_AUTH}" && \
+            echo "Removed stale shared Codex auth link (runtime is ${AGENT_RUNTIME:-claude-code})"
+    fi
 fi
 
 # Ensure core agent-server dependencies are installed correctly

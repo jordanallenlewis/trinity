@@ -39,6 +39,7 @@ import logging
 import os
 import re
 import subprocess
+import sys
 import traceback
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -66,6 +67,7 @@ from .execution_env import build_execution_env, strip_protected_env_lines
 from .process_registry import get_process_registry
 from .runtime_adapter import AgentRuntime, RuntimeCapabilities
 from . import turn_scope
+from . import codex_guardrails
 from .subprocess_lifecycle import (
     _capture_pgid,
     _drain_bounded,
@@ -345,6 +347,14 @@ _ENDPOINT_PINS = (
     "-c", 'model_provider="openai"',
     "-c", 'openai_base_url=""',
     "-c", 'chatgpt_base_url="https://chatgpt.com/backend-api/"',
+)
+# Codex 1c: web search off whatever `config.toml` says (read from Codex 0.147.0:
+# `web_search` is disabled|cached|indexed|live; the two older feature flags
+# still parse and still switch it on, so they are pinned off too).
+_WEB_SEARCH_PINS = (
+    "-c", 'web_search="disabled"',
+    "-c", "features.web_search_request=false",
+    "-c", "features.web_search_cached=false",
 )
 _AGENT_HOME = "/home/developer"
 # ent#787: root-owned, written by the backend as root; it decides while it
@@ -850,11 +860,14 @@ def _finalize_codex_response(
 
 # item.type values that represent tool/command activity (vs. agent_message /
 # reasoning / todo_list). Confirmed against codex exec_events.rs ThreadItemDetails.
+# Codex 1c: `collab_tool_call` (a sub-agent call) is in the 0.147.0 binary and
+# counts toward the tool-call cap like any other call.
 _CODEX_TOOL_ITEM_TYPES = {
     "command_execution",
     "file_change",
     "mcp_tool_call",
     "web_search",
+    "collab_tool_call",
 }
 
 _CODEX_TOOL_DISPLAY = {
@@ -862,6 +875,7 @@ _CODEX_TOOL_DISPLAY = {
     "file_change": "FileChange",
     "mcp_tool_call": "McpTool",
     "web_search": "WebSearch",
+    "collab_tool_call": "CollabTool",
 }
 
 
@@ -1168,6 +1182,18 @@ class CodexRuntime(AgentRuntime):
         # can write, and the built-in `openai` provider cannot be redefined, so
         # these three pins put the endpoint back in the platform's hands.
         cmd += _ENDPOINT_PINS
+        # Codex 1c: a denied command fails and never waits for a prompt.
+        cmd += ["-c", 'approval_policy="never"']
+        # Codex 1c: WebSearch counts as an enforced disallowed tool, so web
+        # search is pinned off here, not left to the default: the agent can
+        # write `web_search` (or the older feature flags) into config.toml,
+        # and only `-c` beats it. 0.147.0 types `web_search` as
+        # disabled|cached|indexed|live. No `--search` is ever added either.
+        cmd += _WEB_SEARCH_PINS
+        # Codex 1c: model commands run in a login shell by default, and a login
+        # bash rebuilds PATH from /etc/profile, which drops the shim directory
+        # (every shim bypassed). Non-login shells keep the PATH set below.
+        cmd += ["-c", "allow_login_shell=false"]
         # Exec-level flags belong to `codex exec`, NOT to the `resume`
         # sub-subcommand. In codex 0.139.0, `exec resume [OPTIONS] [SESSION_ID]
         # [PROMPT]` has a NARROWER option set and rejects -C/--sandbox/--json/-o
@@ -1214,8 +1240,12 @@ class CodexRuntime(AgentRuntime):
         allowed_tools: Optional[List[str]],
         execution_id: Optional[str],
         concurrent_reader: bool = False,
+        max_tool_calls: Optional[int] = None,
     ) -> Tuple[str, List[ExecutionLogEntry], ExecutionMetadata, List[Dict], Optional[str]]:
         execution_id = execution_id or str(uuid.uuid4())
+        # Codex 1c turn cap: tool calls on the JSONL stream. A task turn
+        # (concurrent_reader) reads `max_turns_task`, a chat turn `max_turns_chat`.
+        tool_cap = codex_guardrails.tool_call_cap(not concurrent_reader, max_tool_calls)
         # Determinity (runtime switch): a headless turn (task, pull, callback)
         # carries no model from the backend for a non-Claude agent, so without
         # this fallback the agent's pinned model (`AGENT_RUNTIME_MODEL`, set at
@@ -1296,6 +1326,13 @@ class CodexRuntime(AgentRuntime):
             env["OPENAI_API_KEY"] = api_key
             if _api_key_source_name() == "CODEX_API_KEY":
                 env["CODEX_API_KEY"] = api_key
+        # Codex 1c: the Bash deny-list and protected-path reads, as PATH-front
+        # shims (the Claude hooks do not run here).
+        shim_dir = codex_guardrails.write_shims(
+            codex_home.rstrip("/") + "-shims", python=sys.executable)
+        env = codex_guardrails.shim_env(env, shim_dir)
+        # Exact values of the (shared) auth.json tokens, for the leak scan.
+        auth_secret_values = codex_guardrails.auth_secrets(codex_home)
 
         metadata = ExecutionMetadata()
         metadata.context_window = self.get_context_window(model)
@@ -1392,19 +1429,30 @@ class CodexRuntime(AgentRuntime):
 
         import threading
 
+        cap_hit = threading.Event()
+
         def read_stdout() -> None:
             try:
                 for line in iter(process.stdout.readline, ""):
                     if not line:
                         break
                     try:
-                        sanitized = sanitize_subprocess_line(line)
+                        # Parse the raw line first, then redact the parsed
+                        # values: redacting the raw text can break the JSON
+                        # (`TOKEN=x cmd` in a command), and a dropped line is a
+                        # tool call the cap never counts.
                         try:
-                            event = json.loads(sanitized.strip())
+                            event = json.loads(line.strip())
                         except json.JSONDecodeError:
-                            continue
+                            sanitized = codex_guardrails.leak_scan(
+                                sanitize_subprocess_line(line), secrets=auth_secret_values)
+                            try:
+                                event = json.loads(sanitized.strip())
+                            except json.JSONDecodeError:
+                                continue
                         if isinstance(event, dict):
-                            event = sanitize_dict(event)
+                            event = codex_guardrails.leak_scan_obj(
+                                sanitize_dict(event), secrets=auth_secret_values)
                             raw_messages.append(event)
                             try:
                                 registry.publish_log_entry(execution_id, event)
@@ -1414,6 +1462,19 @@ class CodexRuntime(AgentRuntime):
                                     pub_err,
                                 )
                             _process_codex_event(event, state)
+                            if tool_cap and not cap_hit.is_set():
+                                used = sum(1 for e in execution_log if e.type == "tool_use")
+                                if used > tool_cap:
+                                    cap_hit.set()
+                                    logger.error(
+                                        "[Codex] execution %s passed the tool-call cap "
+                                        "(%s > %s) — killing group",
+                                        execution_id, used, tool_cap,
+                                    )
+                                    _terminate_process_group(
+                                        process, graceful_timeout=2, pgid=process_pgid,
+                                        execution_tag=execution_id,
+                                    )
                     except Exception as line_err:  # noqa: BLE001
                         logger.debug(
                             "[Codex] per-line processing error (continuing): %s",
@@ -1457,7 +1518,8 @@ class CodexRuntime(AgentRuntime):
                 pgid=process_pgid, execution_tag=execution_id,
             )
             stderr = "".join(stderr_lines)
-            return (sanitize_text(stderr) if stderr else stderr), return_code
+            return (codex_guardrails.leak_scan(stderr, secrets=auth_secret_values)
+                    if stderr else stderr), return_code
 
         # The lock-serialized chat path uses the bounded single-worker executor;
         # the concurrent /api/task path uses the loop's default executor so
@@ -1525,6 +1587,12 @@ class CodexRuntime(AgentRuntime):
                     detail=f"Codex execution timed out after {timeout_seconds} seconds",
                 )
 
+            if cap_hit.is_set():
+                metadata.status = "error"
+                detail = f"Codex turn stopped: tool-call cap of {tool_cap} reached"
+                logger.error("[Codex] %s (execution %s)", detail, execution_id)
+                raise HTTPException(status_code=422, detail=detail)
+
             if return_code != 0:
                 status_code, detail = _classify_codex_failure(
                     return_code, stderr_output, metadata
@@ -1538,7 +1606,9 @@ class CodexRuntime(AgentRuntime):
             # -o file is authoritative; JSONL parts are the fallback.
             result_text = _read_and_consume_result_file(result_file, codex_home)
             response_text = _finalize_codex_response(result_text, response_parts)
-            response_text = sanitize_text(response_text)
+            response_text = codex_guardrails.leak_scan(
+                response_text,
+                secrets=auth_secret_values + codex_guardrails.auth_secrets(codex_home))
 
             tool_use_count = len([e for e in execution_log if e.type == "tool_use"])
             metadata.tool_count = tool_use_count
@@ -1674,6 +1744,7 @@ class CodexRuntime(AgentRuntime):
                 allowed_tools=allowed_tools,
                 execution_id=execution_id,
                 concurrent_reader=True,  # /api/task runs concurrently → default reader
+                max_tool_calls=max_turns,
             )
         except HTTPException:
             raise
