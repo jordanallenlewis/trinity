@@ -257,6 +257,7 @@ COPY ./hooks/output-scanner.py /opt/trinity/hooks/output-scanner.py
 COPY ./hooks/read-only-guard.py /opt/trinity/hooks/read-only-guard.py
 COPY ./hooks/turn-tier-guard.py /opt/trinity/hooks/turn-tier-guard.py
 COPY ./hooks/file_path_policy.py /opt/trinity/hooks/file_path_policy.py
+COPY ./hooks/codex-shim.py /opt/trinity/hooks/codex-shim.py
 # trinity-enterprise#752: the gated-skill hook (bootstrap + decision).
 COPY ./hooks/skill-gate.py /opt/trinity/hooks/skill-gate.py
 COPY ./hooks/_skill_gate.py /opt/trinity/hooks/_skill_gate.py

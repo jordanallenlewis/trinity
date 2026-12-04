@@ -937,6 +937,13 @@ _SHARED_AUTH_PROBE = ["sh", "-c", 'test -r "$1" && test -w "$1" && test -w "$2"'
 _RUNTIME_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 
 
+# Claude tool names Codex can enforce (web search is off in `codex exec`). Must
+# equal docker/base-image/agent_server/services/codex_guardrails.py
+# CODEX_ENFORCED_DISALLOWED (pinned by a test). Any other disallowed tool has
+# no Codex toggle, so an agent that has one is not switched to codex.
+_CODEX_ENFORCED_DISALLOWED = frozenset({"WebSearch"})
+
+
 def _codex_shared_auth_dir() -> str:
     """Host directory holding the one shared Codex auth.json (backend env)."""
     return (os.environ.get("CODEX_SHARED_AUTH_DIR") or "").strip()
@@ -989,6 +996,20 @@ async def set_agent_runtime(
     model = (body.model or "").strip() or None
     if model is not None and not _RUNTIME_MODEL_RE.match(model):
         raise HTTPException(status_code=422, detail="model is not a valid model id")
+    if runtime == "codex":
+        # The Claude hooks and `disallowed_tools` do not run under Codex: an
+        # agent whose deny list cannot be enforced there stays where it is.
+        disallowed = (db.get_guardrails_config(agent_name) or {}).get("disallowed_tools") or []
+        unenforceable = [t for t in disallowed if t not in _CODEX_ENFORCED_DISALLOWED]
+        if unenforceable:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "disallowed_tools cannot be enforced on the codex runtime: "
+                    f"{', '.join(str(t) for t in unenforceable)}. Remove them from the "
+                    "agent's tool access first, or keep the agent on its current runtime."
+                ),
+            )
     binds = None
     if body.shared_codex_auth:
         if runtime != "codex":

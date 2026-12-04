@@ -39,6 +39,7 @@ import logging
 import os
 import re
 import subprocess
+import sys
 import traceback
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -66,6 +67,7 @@ from .execution_env import build_execution_env, strip_protected_env_lines
 from .process_registry import get_process_registry
 from .runtime_adapter import AgentRuntime, RuntimeCapabilities
 from . import turn_scope
+from . import codex_guardrails
 from .subprocess_lifecycle import (
     _capture_pgid,
     _drain_bounded,
@@ -1168,6 +1170,9 @@ class CodexRuntime(AgentRuntime):
         # can write, and the built-in `openai` provider cannot be redefined, so
         # these three pins put the endpoint back in the platform's hands.
         cmd += _ENDPOINT_PINS
+        # Codex 1c: a denied command fails and never waits for a prompt. No
+        # `--search` is ever added, so web search stays off.
+        cmd += ["-c", 'approval_policy="never"']
         # Exec-level flags belong to `codex exec`, NOT to the `resume`
         # sub-subcommand. In codex 0.139.0, `exec resume [OPTIONS] [SESSION_ID]
         # [PROMPT]` has a NARROWER option set and rejects -C/--sandbox/--json/-o
@@ -1214,8 +1219,12 @@ class CodexRuntime(AgentRuntime):
         allowed_tools: Optional[List[str]],
         execution_id: Optional[str],
         concurrent_reader: bool = False,
+        max_tool_calls: Optional[int] = None,
     ) -> Tuple[str, List[ExecutionLogEntry], ExecutionMetadata, List[Dict], Optional[str]]:
         execution_id = execution_id or str(uuid.uuid4())
+        # Codex 1c turn cap: tool calls on the JSONL stream. A task turn
+        # (concurrent_reader) reads `max_turns_task`, a chat turn `max_turns_chat`.
+        tool_cap = codex_guardrails.tool_call_cap(not concurrent_reader, max_tool_calls)
         # Determinity (runtime switch): a headless turn (task, pull, callback)
         # carries no model from the backend for a non-Claude agent, so without
         # this fallback the agent's pinned model (`AGENT_RUNTIME_MODEL`, set at
@@ -1296,6 +1305,11 @@ class CodexRuntime(AgentRuntime):
             env["OPENAI_API_KEY"] = api_key
             if _api_key_source_name() == "CODEX_API_KEY":
                 env["CODEX_API_KEY"] = api_key
+        # Codex 1c: the Bash deny-list and protected-path reads, as PATH-front
+        # shims (the Claude hooks do not run here).
+        shim_dir = codex_guardrails.write_shims(
+            codex_home.rstrip("/") + "-shims", python=sys.executable)
+        env = codex_guardrails.shim_env(env, shim_dir)
 
         metadata = ExecutionMetadata()
         metadata.context_window = self.get_context_window(model)
@@ -1392,13 +1406,15 @@ class CodexRuntime(AgentRuntime):
 
         import threading
 
+        cap_hit = threading.Event()
+
         def read_stdout() -> None:
             try:
                 for line in iter(process.stdout.readline, ""):
                     if not line:
                         break
                     try:
-                        sanitized = sanitize_subprocess_line(line)
+                        sanitized = codex_guardrails.leak_scan(sanitize_subprocess_line(line))
                         try:
                             event = json.loads(sanitized.strip())
                         except json.JSONDecodeError:
@@ -1414,6 +1430,19 @@ class CodexRuntime(AgentRuntime):
                                     pub_err,
                                 )
                             _process_codex_event(event, state)
+                            if tool_cap and not cap_hit.is_set():
+                                used = sum(1 for e in execution_log if e.type == "tool_use")
+                                if used > tool_cap:
+                                    cap_hit.set()
+                                    logger.error(
+                                        "[Codex] execution %s passed the tool-call cap "
+                                        "(%s > %s) — killing group",
+                                        execution_id, used, tool_cap,
+                                    )
+                                    _terminate_process_group(
+                                        process, graceful_timeout=2, pgid=process_pgid,
+                                        execution_tag=execution_id,
+                                    )
                     except Exception as line_err:  # noqa: BLE001
                         logger.debug(
                             "[Codex] per-line processing error (continuing): %s",
@@ -1457,7 +1486,7 @@ class CodexRuntime(AgentRuntime):
                 pgid=process_pgid, execution_tag=execution_id,
             )
             stderr = "".join(stderr_lines)
-            return (sanitize_text(stderr) if stderr else stderr), return_code
+            return (codex_guardrails.leak_scan(stderr) if stderr else stderr), return_code
 
         # The lock-serialized chat path uses the bounded single-worker executor;
         # the concurrent /api/task path uses the loop's default executor so
@@ -1525,6 +1554,12 @@ class CodexRuntime(AgentRuntime):
                     detail=f"Codex execution timed out after {timeout_seconds} seconds",
                 )
 
+            if cap_hit.is_set():
+                metadata.status = "error"
+                detail = f"Codex turn stopped: tool-call cap of {tool_cap} reached"
+                logger.error("[Codex] %s (execution %s)", detail, execution_id)
+                raise HTTPException(status_code=422, detail=detail)
+
             if return_code != 0:
                 status_code, detail = _classify_codex_failure(
                     return_code, stderr_output, metadata
@@ -1538,7 +1573,7 @@ class CodexRuntime(AgentRuntime):
             # -o file is authoritative; JSONL parts are the fallback.
             result_text = _read_and_consume_result_file(result_file, codex_home)
             response_text = _finalize_codex_response(result_text, response_parts)
-            response_text = sanitize_text(response_text)
+            response_text = codex_guardrails.leak_scan(response_text)
 
             tool_use_count = len([e for e in execution_log if e.type == "tool_use"])
             metadata.tool_count = tool_use_count
@@ -1674,6 +1709,7 @@ class CodexRuntime(AgentRuntime):
                 allowed_tools=allowed_tools,
                 execution_id=execution_id,
                 concurrent_reader=True,  # /api/task runs concurrently → default reader
+                max_tool_calls=max_turns,
             )
         except HTTPException:
             raise

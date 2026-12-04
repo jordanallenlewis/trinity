@@ -57,7 +57,8 @@ def _principal(who):
 def runtime_api(monkeypatch):
     """The real agent_config router; Docker, the DB, the recreate and the audit
     sink are faked. The fake DB has ONLY the two reads the route may make, so
-    any write (schedules, permissions, tags, keys) raises AttributeError."""
+    any write (schedules, permissions, tags, keys) raises AttributeError.
+    (The third read is the agent's guardrails, for the disallowed_tools check.)"""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     import routers.agent_config as ac
@@ -69,6 +70,7 @@ def runtime_api(monkeypatch):
     fake_db = SimpleNamespace(
         agent_has_running_execution=lambda name: state["running"],
         get_agent_owner=lambda name: {"owner_username": "alice"},
+        get_guardrails_config=lambda name: state.get("guardrails", {}),
     )
     monkeypatch.setattr(ac, "db", fake_db)
     container = SimpleNamespace(status="running", name=f"agent-{AGENT}")
@@ -790,3 +792,28 @@ def test_agent_stopped_between_the_first_check_and_the_lock_is_refused_inside_it
     assert held["taken"] == 1 and calls["n"] == 2
     runtime_api.recreate.assert_not_called()
     runtime_api.audit.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# disallowed_tools: refused at the switch when Codex cannot enforce them
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("tools", [["Bash"], ["WebSearch", "Write"], ["mcp__x__y"]])
+def test_switch_to_codex_is_refused_for_a_tool_codex_cannot_enforce(runtime_api, tools):
+    runtime_api.state["guardrails"] = {"disallowed_tools": tools}
+    r = runtime_api.call({"type": "codex"})
+    assert r.status_code == 409
+    assert "disallowed_tools cannot be enforced" in r.json()["detail"]
+    runtime_api.recreate.assert_not_called()
+    runtime_api.audit.assert_not_called()
+
+
+def test_web_search_alone_can_be_enforced_and_switches(runtime_api):
+    runtime_api.state["guardrails"] = {"disallowed_tools": ["WebSearch"]}
+    assert runtime_api.call({"type": "codex"}).status_code == 200
+
+
+def test_the_deny_list_does_not_block_a_switch_to_claude_code(runtime_api):
+    runtime_api.state["runtime"] = "codex"
+    runtime_api.state["guardrails"] = {"disallowed_tools": ["Bash"]}
+    assert runtime_api.call({"type": "claude-code"}).status_code == 200
