@@ -134,6 +134,20 @@ describe('NavSheet (#3541)', () => {
     expect(document.querySelector('[data-nav-sheet-badge]')).toBeNull()
     expect(trigger().getAttribute('aria-label')).toBe('Open navigation')
   })
+  // BaseModal centres its panel with `my-auto` (#3571). On the overlay that
+  // centring beats `items-end`, so the sheet floated mid-screen. The panel's
+  // own margin classes must undo it: no top/bottom auto margin is left except
+  // the top one that pushes the sheet down to the bottom edge.
+  it('pins the sheet to the bottom edge, overriding the modal centring', async () => {
+    await open(buildNavLinks({ path: '/' }))
+    const panel = sheet().firstElementChild
+    const cls = [...panel.classList]
+    expect(cls).toContain('my-auto')
+    expect(cls).toContain('!my-0')
+    expect(cls).toContain('!mt-auto')
+    expect(sheet().classList.contains('!items-end')).toBe(true)
+  })
+
   it('is named by its heading', async () => {
     await open(buildNavLinks({ path: '/' }))
     const id = sheet().getAttribute('aria-labelledby')

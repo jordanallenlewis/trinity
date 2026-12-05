@@ -36,7 +36,7 @@
     :model-value="open"
     labelledby="nav-sheet-title"
     class="!items-end !p-0"
-    panel-class="w-full max-h-[100dvh] overflow-y-auto rounded-t-lg bg-white dark:bg-gray-800 shadow-xl dark:shadow-gray-900"
+    panel-class="!my-0 !mt-auto w-full max-h-[100dvh] overflow-y-auto rounded-t-lg bg-white dark:bg-gray-800 shadow-xl dark:shadow-gray-900"
     data-nav-sheet
     @close="open = false"
   >
