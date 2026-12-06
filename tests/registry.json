@@ -10944,6 +10944,17 @@
         "systems"
       ],
       "description": "GET /api/systems lists a tag as a system on recorded evidence: an agent warehouse-ops carrying the role tag warehouse is not a system, a deployed one-member system of the same shape is; deploy and apply write system_registry (dry runs do not, the first record is kept, a failed write is a warning not a failed run); a bare deploy with no view is listed and outlives audit retention; legacy evidence is the auto view or two or more <tag>-* carriers, never one; an unreadable registry is a named 503."
+    },
+    {
+      "file": "unit/test_system_external_permissions.py",
+      "feature": "system manifest permissions.external",
+      "added": "2026-12-05",
+      "categories": [
+        "backend",
+        "systems",
+        "security"
+      ],
+      "description": "A manifest's permissions.external declares edges from a member to agents outside the manifest. Parse refuses a wrong shape by name and collapses duplicates; validate refuses an unknown or declared-only source, an invalid target name and a target that is a member (under either naming). Authority mirrors POST /api/agents/{a}/permissions/{t}: a person (an agent key is refused), a manageable source, a target that exists and the caller may access, with one uniform text for absent and inaccessible targets. Apply: a dry run shows external_permission_missing and writes nothing; a real run writes and audits permission_grant (via system_manifest) and a re-run is unchanged; a created member gets its edge; nothing undeclared is removed or reported; a failed target read is retryable. Deploy: the dry run shows the edges and refusals (invalid), a refused edge is a 403 before any create, edges are written after the matrix so preset none does not clear them."
     }
   ]
 }
