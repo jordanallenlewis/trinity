@@ -61,6 +61,7 @@ ENCRYPTED_COLUMNS = [
     ("whatsapp_bindings", "id", "auth_token_encrypted"),
     ("voip_bindings", "id", "auth_token_encrypted"),
     ("skill_sources", "id", "credential_encrypted"),  # per-source skills-library credential
+    ("google_chat_webhooks", "id", "webhook_url_encrypted"),  # GCHAT-WEBHOOK
 ]
 
 # ent#435: envelope-bearing ``system_settings`` rows. Keyed by row, not column —
