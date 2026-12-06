@@ -220,6 +220,10 @@ _ADDED_SINCE_SPLIT = {
     # audited); the generic catch-all refuses the key. In `branding`, above
     # the catch-all (Invariant #4).
     ("/api/settings/nav-subtitle", ("PUT",), "set_nav_subtitle"),
+    # The platform GitLab token for skills-library sources on gitlab.com, in
+    # `provider_keys` beside its key siblings, above the catch-all.
+    ("/api/settings/api-keys/gitlab", ("PUT",), "update_gitlab_pat"),
+    ("/api/settings/api-keys/gitlab", ("DELETE",), "delete_gitlab_pat"),
 }
 
 
