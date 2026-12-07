@@ -65,7 +65,7 @@ edits:
     kind: fork
     marker: "# Trinity fork: retired"
     removes: 291
-    adds: 5
+    adds: 6
     reason: The fork is retired. The README is replaced by a short pointer to jordanallenlewis/determinity; upstream's README is not carried.
 
   - path: NOTICE

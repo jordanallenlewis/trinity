@@ -6,4 +6,6 @@ This fork of [Trinity](https://github.com/abilityai/trinity) is retired. It has 
 
 Changes to Trinity's interface go to upstream Trinity as pull requests, not to this repository.
 
+For the code still on this branch, testing is described in [docs/testing/STRATEGY.md](docs/testing/STRATEGY.md).
+
 Trinity is by [Ability AI](https://github.com/abilityai/trinity). Determinity is independent and not affiliated with or endorsed by Ability AI.
