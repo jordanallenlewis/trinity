@@ -10953,6 +10953,16 @@
         "rooms"
       ],
       "description": "trinity#4549: a gated request held in a room is answered in that room through the real room engine, gate, ask sink, dispatch and terminal fan-out: each decision is one line naming the decider only when seated (never the reason, the email or an internal error), the approved run is framed for the room at approval (also when queued, also when lifted to the owner), and its reply lands once as the agent's own message with its mentions held to the moderator's reach, or one person-safe line for any other ending, a departed agent or a closed room. Dropping the room rule in outcome_delivery turns 36 red."
+    },
+    {
+      "file": "unit/test_git_initialize_body_pat.py",
+      "feature": "git initialize with the agent's own token",
+      "added": "2026-12-06",
+      "categories": [
+        "git",
+        "security"
+      ],
+      "description": "POST /{agent}/git/initialize accepts github_pat in the body: validated like PUT .../github-pat, used for the repository check and container initialisation, stored as the per-agent PAT on the reserved row before the container is touched and rolled back with that row when initialisation fails. No body token and nothing configured keeps the 400 (now naming github_pat); a rejected token is 400 and reserves nothing; the field is a SecretStr with the header-safe validator."
     }
   ]
 }

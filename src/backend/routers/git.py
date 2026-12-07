@@ -523,13 +523,18 @@ async def initialize_github_sync(
     6. Stores configuration in the database
 
     Requires:
-    - GitHub PAT configured (per-agent or platform-level) in system settings
+    - A GitHub PAT: `github_pat` in the body, or one already configured for the
+      agent (per-agent or platform-level). A body token is validated, used for
+      this call and stored as the agent's per-agent PAT on the row this call
+      reserves, so binding an agent to a repository only its own token can
+      reach never needs a platform-wide token.
     - Agent must be running
     - User must be agent owner
     - A person (`require_person` in the decorator, trinity-enterprise#719). Not
-      INTERACTIVE: the body carries no credential, so the caller binds none. The
-      handler seeds a token already configured for the agent (its per-agent PAT
-      or the platform PAT) into the agent's credential helper. Setting a
+      INTERACTIVE: a body credential is one the caller already holds, as on
+      `PUT .../github-pat`. The handler seeds that token, or one already
+      configured for the agent (its per-agent PAT or the platform PAT), into
+      the agent's credential helper. Setting a
       per-agent PAT is PERSON too (`PUT .../github-pat`); the repository binding
       is INTERACTIVE (`bind-to-own-repo`).
     """
@@ -565,10 +570,35 @@ async def initialize_github_sync(
     # path (`group/sub/team`), so the full path is validated as one value.
     gitlab = git_host_settings.is_gitlab()
 
-    # Get GitHub PAT: per-agent PAT first, then platform PAT (DB then env var).
-    # On a GitLab platform the repository goes to the platform host, so the
-    # platform tier is the GitLab token (`gitlab_pat`), §11.22.
-    if gitlab:
+    # Token: the body's token first (validated like `PUT .../github-pat` and
+    # stored below as the per-agent token), then the per-agent token, then the
+    # platform token. On a GitLab platform the repository goes to the platform
+    # host, so the platform tier is the GitLab token (`gitlab_pat`), §11.22.
+    supplied_pat = body.github_pat.get_secret_value() if body.github_pat else None
+    if supplied_pat:
+        # Validated against the platform git host's API, the host this call
+        # binds the repository on (GitHub or GitLab).
+        try:
+            token_provider = git_providers.get_provider(supplied_pat)
+            is_valid, _username = await token_provider.validate_token()
+        except GitHubError as e:
+            raise HTTPException(status_code=400, detail=f"GitHub API error: {str(e)}")
+        except Exception as e:
+            _log_redacted_failure("GitHub PAT validation", agent_name, e, supplied_pat)
+            raise HTTPException(status_code=500, detail=f"Failed to validate PAT ({e.__class__.__name__} — details in backend logs)")
+        if not is_valid:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Invalid GitHub PAT. Token was rejected by GitHub API."
+                    if token_provider.name == "github" else
+                    "Invalid GitLab token. GitLab rejected it on GET /api/v4/user "
+                    "(it needs the read_api scope as well as read_repository and "
+                    "write_repository)."
+                )
+            )
+        github_pat = supplied_pat
+    elif gitlab:
         from services.settings_service import get_platform_git_token
 
         github_pat = await asyncio.to_thread(
@@ -580,10 +610,10 @@ async def initialize_github_sync(
         raise HTTPException(
             status_code=400,
             detail=(
-                "GitLab token not configured. Set a per-agent token or the platform "
-                "GitLab token in Settings → Integrations."
+                "GitLab token not configured. Send the agent's token as github_pat, set a "
+                "per-agent token, or set the platform GitLab token in Settings → Integrations."
                 if gitlab else
-                "GitHub Personal Access Token not configured. Set a per-agent PAT or configure the platform PAT in Settings."
+                "GitHub Personal Access Token not configured. Send the agent's token as github_pat, set a per-agent PAT, or configure the platform PAT in Settings."
             ),
         )
 
@@ -662,6 +692,12 @@ async def initialize_github_sync(
         )
 
         try:
+            # Step 2b: a body token becomes the agent's per-agent PAT on the row
+            # just reserved, so a failure below rolls it back with that row.
+            if supplied_pat and not await asyncio.to_thread(
+                    db.set_agent_github_pat, agent_name, supplied_pat):
+                raise HTTPException(status_code=500, detail="Failed to save PAT")
+
             # Step 3: Initialize git in container using the reserved branch.
             # `create_working_branch=False` tells the helper not to generate
             # its own ID — the caller owns the reservation now (S7 Layer 0).
