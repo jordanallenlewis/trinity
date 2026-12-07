@@ -63,10 +63,10 @@ held:
 edits:
   - path: README.md
     kind: fork
-    marker: "<!-- determinity:differences:end -->"
-    removes: 0
-    adds: 85
-    reason: The Determinity section at the top. Upstream's README follows it unchanged.
+    marker: "# Trinity fork: retired"
+    removes: 291
+    adds: 5
+    reason: The fork is retired. The README is replaced by a short pointer to jordanallenlewis/determinity; upstream's README is not carried.
 
   - path: NOTICE
     kind: fork
