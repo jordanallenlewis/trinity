@@ -219,6 +219,7 @@ NOT_GRANT_GUARDS: Dict[str, Tuple[str, FrozenSet[str]]] = {
                 "client_portal/router.py::portal_chat",
                 "client_portal/router.py::portal_chat_stream",
                 "routers/a2a.py::a2a_jsonrpc",
+                "routers/agents.py::restart_agent_endpoint",
                 "routers/agents.py::start_agent_endpoint",
                 "routers/chat.py::chat_with_agent",
                 "routers/internal.py::execute_task_internal",
