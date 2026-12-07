@@ -25,6 +25,7 @@ Trinity is the operating system for the AI-native company — open source, self-
 - [Deploy on DigitalOcean](guides/deploying/digitalocean.md) — One command from your terminal to an HTTPS Droplet: doctl and an optional domain; you connect Claude on first sign-in
 - [Deploy on AWS](guides/deploying/aws.md) — Script install or CloudFormation stack, the instance-ID claim, IP refresh
 - [Public Access](guides/deploying/public-access.md) — Cloudflare Tunnel, the public webhook surface, DNS
+- [Single Sign-On](guides/deploying/single-sign-on.md) — Sign people in from an authenticating reverse proxy (oauth2-proxy or similar): allow-list roles, the two trust checks, `.env` settings
 - [Hardening](guides/deploying/hardening.md) — Take a one-click or provisioned instance to a real domain, a Cloudflare Tunnel or a private network, public ports closed
 - [Upgrading](guides/deploying/upgrading.md) — Pre-flight, backup, pull, rebuild, restart, verify, rollback
 - [Branding Your Instance](guides/deploying/branding.md) — Your name, logo, favicon and accent colour, from Settings or from files
