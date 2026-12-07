@@ -226,6 +226,10 @@ _ADDED_SINCE_SPLIT = {
     ("/api/settings/branding", ("PUT",), "set_branding"),
     ("/api/settings/branding/assets/{slot}", ("PUT",), "upload_branding_asset"),
     ("/api/settings/branding/assets/{slot}", ("DELETE",), "delete_branding_asset"),
+    # The platform GitLab token for skills-library sources on gitlab.com, in
+    # `provider_keys` beside its key siblings, above the catch-all.
+    ("/api/settings/api-keys/gitlab", ("PUT",), "update_gitlab_pat"),
+    ("/api/settings/api-keys/gitlab", ("DELETE",), "delete_gitlab_pat"),
 }
 
 
