@@ -159,7 +159,7 @@ describe('the scanner reads source the way the guard needs', () => {
   // The parser is the reference for what a comment is in script code.
   const scriptSegments = (f) => {
     if (f.rel.endsWith('.js')) return [[0, f.text.length]]
-    return [...f.text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => {
+    return [...f.text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/g)].map((m) => {
       const a = m.index + m[0].indexOf('>') + 1
       return [a, a + m[1].length]
     })
