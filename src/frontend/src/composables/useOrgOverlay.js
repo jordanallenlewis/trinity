@@ -30,6 +30,7 @@ import {
   connectDraftGeometry,
   normalizeLineStyle,
   LINE_STYLES,
+  paintTiers,
 } from '@/utils/gridOrg'
 
 /**
@@ -149,6 +150,10 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     if (!hoverAgent.value) return ''
     return e.manager === hoverAgent.value || e.report === hoverAgent.value ? 'hot' : 'dim'
   }
+  // Paint order + per-tier opacity for the wire layer (see paintTiers).
+  const wireTiers = computed(() =>
+    wireLayer.value ? paintTiers(wireLayer.value.edges, edgeClass) : []
+  )
 
   // --- gesture lifecycle: every window-level drag ends on pointerup OR rolls
   // back on pointercancel, the window losing focus, or Escape. ---
@@ -719,6 +724,7 @@ export function useOrgOverlay({ agents, layout, canvasEl, vz, vtx, vty, dragging
     deptByAgent,
     zones,
     wireLayer,
+    wireTiers,
     connectDraft,
     connectPill,
     zoneSockets,

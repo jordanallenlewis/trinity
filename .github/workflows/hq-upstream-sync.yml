@@ -9,6 +9,14 @@ name: hq upstream sync
 #
 # workflow_dispatch input `tag` forces a tag; `dry_run` merges and gates but
 # pushes nothing (proves the path end to end).
+#
+# `resolution_ref` names a branch holding a hand-resolved merge for a release
+# that conflicts: one commit on top of the current `hq` tip whose tree is the
+# resolved merge and whose subject starts "hq sync: resolved tree for upstream
+# <tag> ". The workflow then makes the merge commit itself (parents: hq and the
+# tag) with that tree, gates it and goes on exactly as after a clean merge. It
+# refuses a resolution for another tag, one not made on the current hq tip, one
+# that changes .github/workflows, or one for a release that merges cleanly.
 
 on:
   schedule:
@@ -24,6 +32,11 @@ on:
         required: false
         type: boolean
         default: false
+      resolution_ref:
+        description: 'Branch with a hand-resolved merge tree for a conflicting release (see top of file)'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -41,6 +54,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       INPUT_TAG: ${{ inputs.tag }}
       DRY: ${{ inputs.dry_run }}
+      RESOLUTION: ${{ inputs.resolution_ref }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,6 +89,31 @@ jobs:
           set -uo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -n "${RESOLUTION:-}" ]; then
+            set -e
+            git fetch --no-tags origin "refs/heads/$RESOLUTION:refs/remotes/resolution"
+            res=refs/remotes/resolution
+            subj="$(git log -1 --format=%s "$res")"
+            case "$subj" in
+              "hq sync: resolved tree for upstream $TAG "*) ;;
+              *) echo "::error::$RESOLUTION is not a resolution for $TAG: '$subj'"; exit 1;;
+            esac
+            if [ "$(git rev-list --parents -n 1 "$res")" != "$(git rev-parse "$res") $(git rev-parse HEAD)" ]; then
+              echo "::error::$RESOLUTION must be one commit on the current hq tip $(git rev-parse HEAD)"; exit 1
+            fi
+            if ! git diff --quiet HEAD "$res" -- .github/workflows; then
+              echo "::error::$RESOLUTION changes .github/workflows; the fork keeps its own"; exit 1
+            fi
+            rc=0; git merge-tree --write-tree HEAD "refs/tags/upstream-$TAG" >/dev/null || rc=$?
+            if [ "$rc" -ne 1 ]; then
+              echo "::error::$TAG does not conflict with hq (merge-tree exit $rc); no resolution needed"; exit 1
+            fi
+            merge="$(git commit-tree "$res^{tree}" -p HEAD -p "refs/tags/upstream-$TAG" -m "Merge upstream release $TAG into hq")"
+            git reset -q --hard "$merge"
+            echo "conflict=false" >> "$GITHUB_OUTPUT"
+            echo "merged $TAG with the resolution from $RESOLUTION ($(git rev-parse "$res"))"
+            exit 0
+          fi
           git merge --no-commit --no-ff "refs/tags/upstream-$TAG"
           # The fork keeps its own workflows; upstream's workflow changes are not wanted here.
           git checkout HEAD -- .github/workflows 2>/dev/null || true
@@ -106,6 +145,7 @@ jobs:
         if: steps.merge.outputs.conflict == 'false' && steps.gate.outcome == 'success' && env.DRY != 'true'
         run: |
           git push origin HEAD:hq
+          if [ -n "${RESOLUTION:-}" ]; then git push origin --delete "$RESOLUTION" || true; fi
           gh workflow run hq-images.yml --ref hq
           # A new upstream release on hq is a new Determinity release.
           gh workflow run determinity-release.yml --ref hq
