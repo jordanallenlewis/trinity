@@ -88,6 +88,16 @@
    "count": 2
   },
   {
+   "file": "components/PeerSkillEnforcementLine.vue",
+   "line": "skipped: \"Claude Code on this agent is using cached organization settings, so it skips Trinity's guardrails.\",",
+   "reason": "Upstream v1.1.0 copy about the platform software, carried as is at the v1.1.0 sync; to be read from BRAND.name in a follow-up."
+  },
+  {
+   "file": "components/SchedulesPanel.vue",
+   "line": "takeOverError.value = \"Nothing was changed, and Trinity couldn't load the current version of this schedule. Close this review and open it again once the list has loaded.\"",
+   "reason": "Upstream v1.1.0 copy about the platform software, carried as is at the v1.1.0 sync; to be read from BRAND.name in a follow-up."
+  },
+  {
    "file": "components/TerminalPanelContent.vue",
    "line": "<p class=\"text-xs text-gray-500\">Claude uses Trinity's configured Anthropic API key</p>",
    "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
@@ -98,6 +108,111 @@
    "reason": "Agent settings panel copy about the platform software; an operator or technical surface, not a page a signed-in person lands on."
   },
   {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "Hi, I'm your Trinity assistant. Want a hand getting an agent working for you?",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "aria-label=\"Expand the Trinity assistant\"",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": ":aria-label=\"isOpen ? 'Collapse the Trinity assistant' : store.unread ? 'Open the Trinity assistant: it has an answer for you' : busy ? 'Open the Trinity assistant: it is working' : 'Open the Trinity assistant'\"",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "aria-label=\"Trinity assistant\"",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "I help you set Trinity up and get agents working for you: I build them with you, check on them and fix what I can.",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "Found a problem or have an idea? Tell me and I'll pass it to the Trinity team. Anything that switches something on or gives access, I ask you to confirm first.",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "<template v-if=\"trialEnded\">Subscribe to Trinity Pro to keep using the assistant; nothing you built is stopped. Ask stays free either way.</template>",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "<template v-if=\"!store.subscribed\">Trinity Pro gives you much more, and bigger teams. Ask stays free either way.</template>",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "<BaseButton v-if=\"!store.subscribed\" size=\"sm\" data-testid=\"assistant-upgrade\" @click=\"store.openAccount()\">Subscribe to Trinity Pro</BaseButton>",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "<p class=\"font-medium text-gray-900 dark:text-gray-100\">Subscribe to Trinity Pro</p>",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "<a v-if=\"webLink(store.account.terms?.url)\" :href=\"webLink(store.account.terms.url)\" target=\"_blank\" rel=\"noopener\" class=\"underline text-action-primary-600 dark:text-action-primary-400\" data-testid=\"assistant-full-terms-link\">Trinity terms</a>",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": ">Trinity terms</button>",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "<BaseButton size=\"sm\" :loading=\"store.account.busy\" loading-label=\"Starting…\" data-testid=\"assistant-subscribe\" @click=\"store.subscribe(route)\">Start Trinity Pro</BaseButton>",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "<p v-if=\"!store.sendError\" class=\"text-[12px] text-gray-500 dark:text-gray-400\">Waiting for Trinity to finish setting up. It is sent by itself.</p>",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "To answer you, your messages and details of your agents are sent to Ability AI, the company behind Trinity, which also keeps what you tell it about your work so its help fits you. Agreeing also turns on anonymous usage sharing (counts and versions only; you can turn it off in Settings). It's free to try, with no sign-up. By continuing you agree to the",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "placeholder=\"Ask, or tell Trinity what to do\"",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "{ value: 'trinity', label: 'Trinity' },",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "const HEADING = Object.freeze({ build: 'Ready to build', tool: 'Cannot be undone', job: 'Being made', run: 'Running', feedback: 'For the Trinity team', credential: 'A credential, kept from the assistant', 'local-move': 'On your machine', brain: 'Came with this instance', 'private-access': 'Your own agent' })",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "return `Hi, I'm Trinity's assistant 👋\\n\\nYou have ${own} ${own === 1 ? 'agent' : 'agents'} here. I can check how they're doing, fix what's failing, set them to run by themselves, or build the next one with you.\\n\\nTell me one thing about you first, so what I suggest fits your work.`",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "? `\\n\\nThe ${team ? 'other ' : ''}${examples.length === 1 ? 'agent' : 'agents'} on the dashboard came with Trinity as ${examples.length === 1 ? 'an example' : 'examples'}.`",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "components/assistant/AssistantWidget.vue",
+   "line": "return `Hi, I'm Trinity's assistant 👋\\n\\nLet's get you **an agent of your own** working in a few minutes: tell me a little about your work, I'll suggest one, build it and run it once so you see what it produces.${shown}`",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
    "file": "components/onboarding/telemetryConsent.js",
    "line": "title: 'Help improve Trinity',",
    "reason": "Usage-sharing consent; the default receiver is the upstream project's intake (TELEMETRY_SHARING_URL in src/backend/config.py), so the title names who it helps."
@@ -106,6 +221,11 @@
    "file": "components/portal/PortalCredentialField.vue",
    "line": "destination_key_missing: \"The agent that asked doesn't hold a key to that Trinity yet, so nothing was stored. Once it does, send the value again.\",",
    "reason": "Names the other Trinity instance the agent runs on (a peer), as the sentence before it does."
+  },
+  {
+   "file": "components/privateAccess/PrivateAccessFlow.vue",
+   "line": "message=\"Couldn't read where private access stands. Check this instance can reach Trinity, then try again.\"",
+   "reason": "Private access is set up by upstream's hosted Trinity service (invitation, Tailscale link, the Trinity team reopening a door); the line names that service. Arrived with upstream v1.1.0."
   },
   {
    "file": "components/settings/BackupStatusPanel.vue",
@@ -163,6 +283,161 @@
    "reason": "Administrator settings copy about the platform software; an operator surface."
   },
   {
+   "file": "components/settings/WatchReportNote.vue",
+   "line": "Trinity can't tell right now whether health reports to your assistant are being sent. If they are,",
+   "reason": "Upstream v1.1.0 copy about the platform software, carried as is at the v1.1.0 sync; to be read from BRAND.name in a follow-up."
+  },
+  {
+   "file": "components/skills/SkillsTab.vue",
+   "line": "skipped: \"Gates can't be checked inside this agent: Claude Code on this agent is using cached organization settings, so it skips Trinity's guardrails. Its turns run without skills. A shared person's turn is refused until that is fixed, and so is a visitor's while visitors may not run commands.\",",
+   "reason": "Upstream v1.1.0 copy about the platform software, carried as is at the v1.1.0 sync; to be read from BRAND.name in a follow-up."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "const HELD_STUCK = \"Trinity hasn't finished setting up this instance yet, so your message wasn't sent. Send it again in a minute.\"",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "const HELD_NOT_HANDED = \"Trinity doesn't have this instance's registration, so your message wasn't sent. This instance isn't sending it to Trinity, so sending again won't help until it does.\"",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "return 'Trinity is still working on that message, and this panel stopped waiting for it. '",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "return `Trinity took too long to answer (error ${status}), so the answer was lost on the way. It may have done part of it: ask what it did before sending that again.`",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "if (status) return `Trinity answered with an error (error ${status}) instead of a reply. Try again in a moment; if it keeps happening, tell the Trinity team.`",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "unknown_instance: \"Trinity doesn't recognise this instance, so no code can be sent. Its admin needs to register it again before anyone can subscribe.\",",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "subscription_key_refused: \"Subscribing needs a person signed in, not a key. Sign in to Trinity in this browser as the instance's admin, then subscribe.\",",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "invalid_ip: \"Trinity couldn't record where this request came from, so the subscription didn't start. Press Confirm to try again; if it happens again, contact Trinity support.\",",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "invalid_who: \"Trinity couldn't record who accepted the terms, so the subscription didn't start. Press Confirm to try again; if it happens again, contact Trinity support.\",",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "email_off: \"Trinity can't send email right now, so no code was sent. Try again later.\",",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "if (s.reachable === false) return \"Can't reach Trinity right now\"",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "if (s.plan === 'pro') return 'Trinity Pro'",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "entry.reason = \"Trinity couldn't find this run for a minute, so this card can't tell whether it finished. The agent may still have done it.\"",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "this.agreeError = words(error, \"Couldn't reach Trinity. Check your connection and try again.\")",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "error: words(error, code ? `Trinity refused it (${code}). Nothing was stored.` : \"Couldn't reach Trinity, so it may or may not have been stored.\"),",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "const reason = words(error, code ? `Trinity refused it (${code}).` : \"Couldn't reach Trinity, so it may not have been built.\")",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "const reason = words(error, code ? `Trinity refused it (${code}).` : \"Couldn't reach Trinity, so it may not have been sent.\")",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "const reason = words(error, code ? `Trinity refused it (${code}).` : \"Couldn't reach Trinity, so it may not have run.\")",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "stores/assistant.js",
+   "line": "const done = outcomeLine('done', 'Subscribe to Trinity Pro')",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "utils/assistantCards.js",
+   "line": "if (card.action === 'upgrade') return 'Subscribe to Trinity Pro'",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "utils/assistantCards.js",
+   "line": "if (card.action === 'feedback') return 'Goes to the people who make Trinity, with the page you are on and your Trinity version. Nothing else is attached.'",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "utils/assistantCards.js",
+   "line": "if (!status) return { ok: false, refused: false, reason: \"Couldn't reach Trinity, so it may not have been made.\" }",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "utils/assistantCards.js",
+   "line": "if (status >= 500) return { ok: false, refused: false, reason: `Trinity had a problem (${status}), so it may not have been made.` }",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "utils/assistantCards.js",
+   "line": "return { ok: false, refused: true, reason: words || `Trinity refused it (${status}).` }",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "utils/assistantStarters.js",
+   "line": "{ label: 'Just exploring', text: \"I'm just exploring what Trinity can do.\" },",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "utils/assistantStarters.js",
+   "line": "heading: 'Tell the Trinity team',",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "utils/assistantStarters.js",
+   "line": "start('Suggest an idea…', \"Here's an idea for Trinity: \"),",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "utils/assistantStarters.js",
+   "line": "{ heading: 'Find your way', items: [ask('How does Trinity work?'), ask('What do I still need to set up?')] },",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "utils/firstSession.js",
+   "line": "\"Hi, I'm Trinity's assistant 👋\\n\\nLet's get **an agent of your own** working in a few minutes. Where are you starting from?\"",
+   "reason": "The in-app assistant is upstream's hosted service (Ability AI's Trinity account, Trinity Pro, the Trinity team); the line names the service that answers and bills, not this product. Arrived with upstream v1.1.0."
+  },
+  {
    "file": "utils/neverminedSpending.js",
    "line": "\"The Nevermined widget key's allowed origins do not include this Trinity address.\",",
    "reason": "Payment settings copy for an administrator; describes the platform software talking to a payment provider."
@@ -196,6 +471,41 @@
    "file": "utils/neverminedSpending.js",
    "line": "notRunning: \"Start the agent first — Trinity writes the Nevermined mandate id into the agent's credential file.\",",
    "reason": "Payment settings copy for an administrator; describes the platform software talking to a payment provider."
+  },
+  {
+   "file": "utils/privateAccess.js",
+   "line": "export const REPORT_HINT = 'To ask the Trinity team about it, tell me \"report a problem\".'",
+   "reason": "Private access is set up by upstream's hosted Trinity service (invitation, Tailscale link, the Trinity team reopening a door); the line names that service. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "utils/privateAccess.js",
+   "line": "if (record?.unreachable) return 'Couldn\\'t reach Trinity to read where private access stands. Nothing changed. Try again in a moment.'",
+   "reason": "Private access is set up by upstream's hosted Trinity service (invitation, Tailscale link, the Trinity team reopening a door); the line names that service. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "utils/privateAccess.js",
+   "line": "const after = shut ? ' Its public door is closed, so nobody can open it until the Trinity team reopens it.' : ''",
+   "reason": "Private access is set up by upstream's hosted Trinity service (invitation, Tailscale link, the Trinity team reopening a door); the line names that service. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "utils/privateAccess.js",
+   "line": "text: read ? '' : state === 'asked' ? 'Trinity is preparing your invitation. This takes under a minute.' : invited ? 'Shown once, here. Open it and accept, signed in to Tailscale.' : '' }",
+   "reason": "Private access is set up by upstream's hosted Trinity service (invitation, Tailscale link, the Trinity team reopening a door); the line names that service. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "utils/privateAccess.js",
+   "line": "invite.text = 'Trinity is preparing your Tailscale sign-in link. This takes a few seconds.'",
+   "reason": "Private access is set up by upstream's hosted Trinity service (invitation, Tailscale link, the Trinity team reopening a door); the line names that service. Arrived with upstream v1.1.0."
+  },
+  {
+   "file": "views/Dashboard.vue",
+   "line": "<BaseButton variant=\"secondary\" size=\"sm\" @click=\"showExamples\">Show the example agents Trinity came with</BaseButton>",
+   "reason": "Upstream v1.1.0 copy about the platform software, carried as is at the v1.1.0 sync; to be read from BRAND.name in a follow-up."
+  },
+  {
+   "file": "views/Login.vue",
+   "line": "'Trinity sends at most 3 codes per 10 minutes to one address, shared with ' +",
+   "reason": "Upstream v1.1.0 copy about the platform software, carried as is at the v1.1.0 sync; to be read from BRAND.name in a follow-up."
   },
   {
    "file": "views/Settings.vue",

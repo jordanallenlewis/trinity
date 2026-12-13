@@ -22,6 +22,7 @@ import {
   arrangeByDept,
   tidyByDept,
   newcomerOrigin,
+  paintTiers,
 } from '@/utils/gridOrg'
 
 const agent = (name, tags = [], status = 'stopped') => ({ name, tags, status })
@@ -326,5 +327,16 @@ describe('namespace constants', () => {
   it('prefixes match the backend mirror (db/tags.py ORG_TAG_PREFIXES)', () => {
     expect(DEPT_PREFIX).toBe('dept-')
     expect(REPORTS_PREFIX).toBe('reports-to-')
+  })
+})
+
+describe('paintTiers', () => {
+  it('paints dimmed, then normal, then highlighted lines; empty tiers dropped', () => {
+    const edges = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }]
+    const cls = { a: 'hot', b: '', c: 'dim', d: '' }
+    const tiers = paintTiers(edges, (e) => cls[e.id])
+    expect(tiers.map((t) => t.cls)).toEqual(['dim', 'base', 'hot'])
+    expect(tiers.map((t) => t.edges.map((e) => e.id))).toEqual([['c'], ['b', 'd'], ['a']])
+    expect(paintTiers(edges, () => '').map((t) => t.cls)).toEqual(['base'])
   })
 })
